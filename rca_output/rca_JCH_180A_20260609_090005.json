@@ -1,0 +1,49 @@
+{
+  "date": "2026-06-09",
+  "plant": "PLANT_01",
+  "machine_id": "JCH_180A",
+  "alarm_type": "ANALYTICAL",
+  "alarm_ts": "2026-06-09T09:00:05",
+  "alarm_count": 1,
+  "rca": {
+    "root_cause_summary": "The servo current data shows significant anomalies across all three paths, with a severe drop in ServoCurrent_0 and spikes in ServoCurrent_2. This pattern suggests a major servo drive malfunction, likely due to electrical issues or mechanical binding in the axis movement system.",
+    "failure_mode": "Servo drive malfunction",
+    "severity": "CRITICAL",
+    "confidence": "95%",
+    "visual_evidence": [
+      "Sudden drop to negative values in ServoCurrent_0_path1",
+      "Erratic fluctuations and drops in ServoCurrent_1_path1",
+      "Multiple high-amplitude spikes in ServoCurrent_2_path1",
+      "Consistent anomalies detected across all three servo current paths",
+      "Temporal correlation of anomalies across different paths"
+    ],
+    "immediate_actions": [
+      "Power down the machine immediately",
+      "Inspect servo drives and connections for visible damage",
+      "Check for mechanical obstructions in axis movement",
+      "Perform electrical diagnostics on servo system",
+      "Replace faulty servo drive if identified"
+    ],
+    "preventive_maintenance": [
+      "Monthly servo system performance checks",
+      "Quarterly servo drive cooling system cleaning",
+      "Bi-annual servo motor and encoder inspection",
+      "Annual complete servo system calibration"
+    ],
+    "estimated_downtime_hours": 24,
+    "spare_parts_required": [
+      "Servo drive unit",
+      "Servo motor",
+      "Encoder",
+      "Power cables",
+      "Control cables"
+    ],
+    "safety_precautions": [
+      "Lock out/Tag out before servicing",
+      "Use proper PPE including insulated gloves",
+      "Ensure proper grounding before handling electronic components",
+      "Follow manufacturer's safety guidelines for servo system maintenance"
+    ],
+    "kb_source": "none"
+  }
+}

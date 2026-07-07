@@ -1,0 +1,46 @@
+{
+  "date": "2026-06-09",
+  "plant": "PLANT_01",
+  "machine_id": "LCH_150B",
+  "alarm_type": "ANALYTICAL",
+  "alarm_ts": "2026-06-09T09:00:05",
+  "alarm_count": 1,
+  "rca": {
+    "root_cause_summary": "The servo load on axis 0 is showing significant and increasing deviation between actual and predicted mean load over time. This pattern suggests a progressive deterioration of the servo system, likely due to mechanical wear or electrical issues in the drive system.",
+    "failure_mode": "Servo System Degradation - Axis 0",
+    "severity": "HIGH",
+    "confidence": "95%",
+    "visual_evidence": [
+      "Consistent gap between actual and predicted mean load",
+      "Increasing trend in actual mean load over time",
+      "Percentage difference consistently above 50% and rising",
+      "Multiple anomaly points detected, especially towards the end of the time series",
+      "Sharp spikes in percentage difference, reaching over 80% in the final readings"
+    ],
+    "immediate_actions": [
+      "Perform emergency stop of the machine",
+      "Inspect axis 0 servo motor and drive for physical damage",
+      "Check servo amplifier settings and connections",
+      "Conduct detailed diagnostics on axis 0 feedback system"
+    ],
+    "preventive_maintenance": [
+      "Weekly: Inspect servo belts and couplings",
+      "Monthly: Check and tighten all electrical connections",
+      "Quarterly: Perform servo tuning and calibration",
+      "Bi-annually: Replace servo motor bearings"
+    ],
+    "estimated_downtime_hours": 8,
+    "spare_parts_required": [
+      "Servo motor",
+      "Servo drive",
+      "Encoder",
+      "Servo belts"
+    ],
+    "safety_precautions": [
+      "Lock out/Tag out before servicing",
+      "Wear appropriate PPE including safety glasses and gloves",
+      "Ensure proper grounding before handling electronic components"
+    ],
+    "kb_source": "none"
+  }
+}

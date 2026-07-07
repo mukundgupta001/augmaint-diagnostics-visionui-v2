@@ -1,0 +1,51 @@
+{
+  "date": "2026-06-08",
+  "plant": "PLANT_01",
+  "machine_id": "SCA-040-1",
+  "alarm_type": "ANALYTICAL",
+  "alarm_ts": "2026-06-08T09:29:26",
+  "alarm_count": 1,
+  "rca": {
+    "root_cause_summary": "The servo current data shows significant fluctuations and anomalies across all three paths, particularly in ServoCurrent_2_path1. This pattern suggests a potential issue with the servo motor control system, likely due to mechanical resistance or electrical instability in the drive.",
+    "failure_mode": "Servo motor control instability",
+    "severity": "HIGH",
+    "confidence": "85%",
+    "visual_evidence": [
+      "Extreme spikes in ServoCurrent_0_path1, reaching above 0.75",
+      "Highly variable current draw in ServoCurrent_1_path1, ranging from 30 to 80",
+      "Numerous anomalies detected in ServoCurrent_2_path1, with values frequently exceeding normal range",
+      "Cyclical patterns visible in all three servo current paths, indicating potential recurring issues",
+      "Sudden drops to negative current values in ServoCurrent_2_path1, suggesting potential backdriving or regeneration events"
+    ],
+    "immediate_actions": [
+      "Perform emergency stop and lockout/tagout procedures",
+      "Inspect servo motor and drive connections",
+      "Check for mechanical obstructions or axis misalignment",
+      "Verify servo amplifier settings and tuning parameters",
+      "Run diagnostics on the servo control system"
+    ],
+    "preventive_maintenance": [
+      "Weekly visual inspection of servo motors and drives",
+      "Monthly check of servo system cooling and ventilation",
+      "Quarterly servo motor bearing lubrication",
+      "Semi-annual review and adjustment of servo tuning parameters",
+      "Annual comprehensive servo system performance test"
+    ],
+    "estimated_downtime_hours": 8,
+    "spare_parts_required": [
+      "Servo motor",
+      "Servo drive",
+      "Encoder",
+      "Power cable",
+      "Feedback cable"
+    ],
+    "safety_precautions": [
+      "Ensure proper lockout/tagout before servicing",
+      "Use appropriate PPE including insulated gloves",
+      "Verify absence of stored energy before working on system",
+      "Follow confined space procedures if applicable",
+      "Use proper lifting techniques when handling heavy components"
+    ],
+    "kb_source": "none"
+  }
+}

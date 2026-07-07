@@ -1,0 +1,51 @@
+{
+  "date": "2026-06-08",
+  "plant": "PLANT_01",
+  "machine_id": "LCH_10B",
+  "alarm_type": "ANALYTICAL",
+  "alarm_ts": "2026-06-08T09:29:26",
+  "alarm_count": 1,
+  "rca": {
+    "root_cause_summary": "The ServoLoad vs AbsPos graph for LCH_10B shows significant deviations from predicted values, particularly in zones 3, 4, and 5. The actual ServoLoad (blue) frequently exceeds the predicted load (green), indicating a potential issue with the servo system or mechanical resistance in the machine's motion path.",
+    "failure_mode": "Servo system overload due to increased mechanical resistance",
+    "severity": "HIGH",
+    "confidence": "92%",
+    "visual_evidence": [
+      "Actual ServoLoad consistently higher than predicted in zones 3-5",
+      "Zone-wise % Deviation graph shows values well above the 25% threshold for zones 3-5",
+      "Anomalous behavior (red line) detected in higher AbsPos ranges",
+      "Highest deviation (65.4%) observed during tool insertion phase",
+      "Significant load fluctuations visible in free movement zones"
+    ],
+    "immediate_actions": [
+      "Perform emergency stop and lockout/tagout procedures",
+      "Inspect servo motors, drive belts, and linear guides for signs of wear or damage",
+      "Check for any obstructions or debris in the machine's motion path",
+      "Verify lubrication levels and condition of moving components",
+      "Conduct a thorough calibration of the servo system"
+    ],
+    "preventive_maintenance": [
+      "Weekly inspection of servo system components",
+      "Monthly lubrication of linear guides and ball screws",
+      "Quarterly calibration of servo motors and encoders",
+      "Semi-annual replacement of drive belts",
+      "Annual comprehensive machine alignment check"
+    ],
+    "estimated_downtime_hours": 8,
+    "spare_parts_required": [
+      "Servo motor (if damaged)",
+      "Drive belts",
+      "Linear guide blocks",
+      "Ball screw assembly",
+      "Lubricants and greases"
+    ],
+    "safety_precautions": [
+      "Ensure proper lockout/tagout procedures are followed",
+      "Wear appropriate PPE including safety glasses and gloves",
+      "Use proper lifting techniques when handling heavy components",
+      "Be cautious of stored energy in the servo system",
+      "Follow electrical safety protocols when working on servo drives"
+    ],
+    "kb_source": "none"
+  }
+}

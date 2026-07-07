@@ -1,0 +1,47 @@
+{
+  "date": "2026-06-09",
+  "plant": "PLANT_01",
+  "machine_id": "JCH_110B",
+  "alarm_type": "ANALYTICAL",
+  "alarm_ts": "2026-06-09T09:00:05",
+  "alarm_count": 2,
+  "rca": {
+    "root_cause_summary": "The ServoLoad vs AbsPos scatter plot for JCH_110B shows significant deviations across all motion zones, particularly in zones 1 and 5 (free movement). This pattern suggests a systemic issue affecting the entire motion range, likely due to mechanical wear or misalignment in the servo system.",
+    "failure_mode": "Servo system degradation",
+    "severity": "HIGH",
+    "confidence": "85%",
+    "visual_evidence": [
+      "All zones show % deviation above the 25% threshold",
+      "Zones 1 and 5 (free movement) have the highest deviations at 36.9% and 42.2% respectively",
+      "Actual ServoLoad values (blue dots) are consistently higher than predicted (green line)",
+      "Anomalous behavior (red dots) is present throughout the motion range",
+      "Runtime ServoLoad (orange) shows increased values compared to predicted"
+    ],
+    "immediate_actions": [
+      "Perform emergency stop and lockout/tagout procedures",
+      "Inspect servo motors, drives, and mechanical linkages for visible damage",
+      "Check for loose connections in the servo system",
+      "Conduct detailed servo system diagnostics using manufacturer software"
+    ],
+    "preventive_maintenance": [
+      "Monthly servo system alignment check",
+      "Quarterly lubrication of all moving parts",
+      "Semi-annual calibration of servo motors and drives",
+      "Annual replacement of servo system wear components"
+    ],
+    "estimated_downtime_hours": 8,
+    "spare_parts_required": [
+      "Servo motor bearings",
+      "Drive belts",
+      "Coupling elements",
+      "Servo amplifier"
+    ],
+    "safety_precautions": [
+      "Implement lockout/tagout before servicing",
+      "Use proper PPE including safety glasses and gloves",
+      "Ensure proper grounding before handling electronic components",
+      "Follow confined space procedures if applicable"
+    ],
+    "kb_source": "none"
+  }
+}

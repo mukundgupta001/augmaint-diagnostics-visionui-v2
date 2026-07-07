@@ -1,0 +1,50 @@
+{
+  "date": "2026-06-29",
+  "plant": "PLANT_01",
+  "machine_id": "LCH_30A",
+  "alarm_type": "ANALYTICAL",
+  "alarm_ts": "2026-06-29T20:09:39",
+  "alarm_count": 12,
+  "rca": {
+    "root_cause_summary": "The servo load on LCH_30A is significantly deviating from predicted values, especially during tool insertion and free movement phases. This indicates a potential issue with the servo system, likely due to mechanical resistance or control system malfunction.",
+    "failure_mode": "Servo System Overload",
+    "severity": "HIGH",
+    "confidence": "92%",
+    "visual_evidence": [
+      "Actual ServoLoad (blue) consistently higher than Predicted ServoLoad (green) in zones 4 and 5",
+      "Zone 4 (tool insertion) shows 41.3% deviation, far exceeding the 25% threshold",
+      "Zone 5 (free movement) exhibits 37.9% deviation, also above the threshold",
+      "Anomalous behavior (red) detected in the latter part of the operation cycle",
+      "Significant scatter in actual ServoLoad data points, indicating instability"
+    ],
+    "immediate_actions": [
+      "Perform emergency stop and lockout/tagout procedures",
+      "Inspect servo motors and drives for signs of overheating or damage",
+      "Check for mechanical obstructions in the tool change arm path",
+      "Verify servo system parameters and PID settings",
+      "Conduct diagnostic tests on the servo control system"
+    ],
+    "preventive_maintenance": [
+      "Weekly: Lubricate all moving parts in the tool change mechanism",
+      "Monthly: Check and adjust servo motor alignment",
+      "Quarterly: Perform full calibration of the servo system",
+      "Bi-annually: Replace servo motor bearings",
+      "Annually: Conduct comprehensive servo system overhaul"
+    ],
+    "estimated_downtime_hours": 8,
+    "spare_parts_required": [
+      "Servo motor",
+      "Servo drive unit",
+      "Encoder",
+      "Lubricating grease",
+      "Bearing kit"
+    ],
+    "safety_precautions": [
+      "Ensure proper lockout/tagout before servicing",
+      "Use appropriate PPE including safety glasses and gloves",
+      "Be cautious of stored energy in the servo system",
+      "Follow electrical safety procedures when working on servo drives"
+    ],
+    "kb_source": "none"
+  }
+}

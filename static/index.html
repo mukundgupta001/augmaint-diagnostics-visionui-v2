@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AugMaint Diagnostics</title>
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ═══════════════════════ SIDEBAR ═══════════════════════ -->
+  <aside class="sidebar" id="sidebar">
+    <button class="collapse-btn" id="collapseBtn" title="Collapse sidebar">&laquo;</button>
+
+    <div class="brand">
+      <div class="brand-icon">&#9881;</div>
+      <div>
+        <div class="brand-name">AugMaint</div>
+        <div class="brand-sub">Diagnostics platform</div>
+      </div>
+    </div>
+
+    <div class="topbar-row">
+      <button class="theme-toggle" id="themeToggle">&#127769; <span id="themeLabel">Dark</span></button>
+      <select class="lang-select" id="langSelect">
+        <option value="EN">EN</option>
+        <option value="HI">HI</option>
+        <option value="JA">JA</option>
+      </select>
+    </div>
+
+    <hr class="divider" />
+
+    <div class="section-label">Run filter</div>
+
+    <!-- Single Day / Date Range toggle -->
+    <div class="mode-toggle" id="modeToggle" role="tablist">
+      <button class="mode-btn active" data-mode="single" role="tab" aria-selected="true">&#128197; Single day</button>
+      <button class="mode-btn" data-mode="range" role="tab" aria-selected="false">&#128198; Date range</button>
+    </div>
+
+    <label class="field-label" for="plantId">Plant ID</label>
+    <input class="field-input" id="plantId" type="text" value="PLANT_01" />
+
+    <div id="singleDateBlock">
+      <label class="field-label" for="dateSingle">Date</label>
+      <input class="field-input" id="dateSingle" type="date" />
+    </div>
+
+    <div id="rangeDateBlock" class="hidden">
+      <div class="two-col">
+        <div>
+          <label class="field-label" for="dateFrom">From date</label>
+          <input class="field-input" id="dateFrom" type="date" />
+        </div>
+        <div>
+          <label class="field-label" for="dateTo">To date</label>
+          <input class="field-input" id="dateTo" type="date" />
+        </div>
+      </div>
+    </div>
+
+    <label class="field-label" for="topN">Top N machine+alarm pairs</label>
+    <div class="stepper">
+      <button id="topNMinus">&minus;</button>
+      <input class="field-input stepper-input" id="topN" type="number" value="6" min="1" max="50" />
+      <button id="topNPlus">+</button>
+    </div>
+
+    <button class="btn btn-primary btn-block" id="runBtn">&#9654; Run pipeline</button>
+
+    <div class="steps" id="stepsList">
+      <div class="step" data-step="pareto"><span class="dot"></span> Pareto analysis</div>
+      <div class="step" data-step="image"><span class="dot"></span> Anomaly image fetch</div>
+      <div class="step" data-step="dashboard"><span class="dot"></span> Render dashboard</div>
+      <div class="step" data-step="rca"><span class="dot"></span> KB-grounded RCA</div>
+    </div>
+
+    <div class="status-pill" id="statusPill">Idle &mdash; ready to run</div>
+
+    <hr class="divider" />
+
+    <div class="section-label">Reports</div>
+    <div class="two-col">
+      <div>
+        <label class="field-label" for="reportStart">Start date</label>
+        <input class="field-input" id="reportStart" type="date" />
+      </div>
+      <div>
+        <label class="field-label" for="reportEnd">End date <span class="optional">(optional)</span></label>
+        <input class="field-input" id="reportEnd" type="date" />
+      </div>
+    </div>
+    <button class="btn btn-primary btn-block" id="reportBtn">&#128196; Generate report</button>
+
+    <hr class="divider" />
+
+    <div class="section-label">Backfill</div>
+    <div class="hint-text">Fill a whole date range in one click.</div>
+    <div class="two-col">
+      <div>
+        <label class="field-label" for="backfillFrom">From</label>
+        <input class="field-input" id="backfillFrom" type="date" />
+      </div>
+      <div>
+        <label class="field-label" for="backfillTo">To</label>
+        <input class="field-input" id="backfillTo" type="date" />
+      </div>
+    </div>
+    <button class="btn btn-secondary btn-block" id="backfillBtn">&#9198; Run backfill</button>
+    <div class="backfill-summary hidden" id="backfillSummary"></div>
+  </aside>
+
+  <!-- ═══════════════════════ MAIN ═══════════════════════ -->
+  <main class="main">
+    <header class="main-header">
+      <div>
+        <div class="eyebrow">Knowledge-base + vision RCA &middot; powered by AWS Bedrock Claude</div>
+        <h1>AugMaint Diagnostics</h1>
+      </div>
+      <nav class="tabs" id="tabs">
+        <button class="tab active" data-tab="pareto">&#128202; Pareto</button>
+        <button class="tab" data-tab="image">&#128247; Image</button>
+        <button class="tab" data-tab="rca">&#128220; RCA</button>
+        <button class="tab" data-tab="chat">&#128172; Chat</button>
+      </nav>
+    </header>
+
+    <div class="filter-pill hidden" id="filterPill"></div>
+    <div class="warning-banner hidden" id="fallbackBanner"></div>
+    <div class="warning-banner missing-banner hidden" id="missingBanner"></div>
+
+    <section class="panel" id="panel-pareto">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon">&#9881;</div>
+        <div class="empty-title">No run yet</div>
+        <div class="empty-sub">Pick a plant and date on the left, then hit <strong>Run Pipeline</strong> to fetch a diagnosis.</div>
+      </div>
+
+      <div class="hidden" id="paretoContent">
+        <div class="metric-row" id="metricRow"></div>
+
+        <div class="range-breakdown hidden" id="rangeBreakdown"></div>
+
+        <div class="card">
+          <div class="card-title" id="paretoCardTitle">Alarm frequency pareto</div>
+          <div class="chart-wrap"><canvas id="paretoChart" height="140"></canvas></div>
+        </div>
+
+        <div class="card">
+          <table class="data-table" id="paretoTable">
+            <thead>
+              <tr><th>#</th><th>Machine</th><th>Alarm type</th><th class="num">Count</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel hidden" id="panel-image">
+      <div class="card center-card" id="imageCard">
+        <div class="empty-sub">Run the pipeline to fetch an anomaly image.</div>
+      </div>
+    </section>
+
+    <section class="panel hidden" id="panel-rca">
+      <div class="card" id="rcaCard">
+        <div class="empty-sub">Run the pipeline to populate the RCA report.</div>
+      </div>
+    </section>
+
+    <section class="panel hidden" id="panel-chat">
+      <div class="chat-window" id="chatWindow">
+        <div class="empty-sub">Run the pipeline first, then ask a follow-up question here.</div>
+      </div>
+      <div class="suggested-row" id="suggestedRow"></div>
+      <div class="chat-input-row">
+        <input class="field-input chat-input" id="chatInput" type="text" placeholder="Ask about the machine, RCA, maintenance steps&hellip;" />
+        <button class="btn btn-primary chat-send" id="chatSend">&#9658;</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ═══════════════════════ INSPECTOR ═══════════════════════ -->
+  <aside class="inspector">
+    <div class="section-label">AI confidence</div>
+    <div class="confidence-block" id="confidenceBlock">
+      <div class="confidence-ring" id="confidenceRing">&mdash;</div>
+      <div>
+        <div class="confidence-title" id="confidenceTitle">No RCA yet</div>
+        <div class="confidence-sub" id="confidenceSub">Run the pipeline to populate this.</div>
+      </div>
+    </div>
+
+    <div class="section-label">Run details</div>
+    <ul class="detail-list" id="detailList">
+      <li>Machine: <span>&mdash;</span></li>
+      <li>Alarm: <span>&mdash;</span></li>
+      <li>Date: <span>&mdash;</span></li>
+    </ul>
+
+    <div class="section-label">Downloads</div>
+    <div class="two-col">
+      <a class="btn btn-ghost btn-block" id="downloadRcaBtn" href="#" target="_blank">RCA JSON</a>
+      <a class="btn btn-ghost btn-block" id="downloadDashBtn" href="#" target="_blank">Dashboard</a>
+    </div>
+  </aside>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="/script.js"></script>
+</body>
+</html>

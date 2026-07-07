@@ -1,0 +1,49 @@
+{
+  "date": "2026-06-29",
+  "plant": "PLANT_01",
+  "machine_id": "JCH_100A",
+  "alarm_type": "ANALYTICAL",
+  "alarm_ts": "2026-06-29T20:09:39",
+  "alarm_count": 7,
+  "rca": {
+    "root_cause_summary": "The servo load is significantly deviating from the predicted values across multiple motion zones, particularly during tool insertion and free movement phases. This suggests a misalignment or mechanical resistance in the machine's motion system, likely due to wear or improper lubrication.",
+    "failure_mode": "Servo Load Deviation",
+    "severity": "HIGH",
+    "confidence": "92%",
+    "visual_evidence": [
+      "Actual servo load (blue) consistently higher than predicted (green) in zones 3-5",
+      "Zone 4 (tool insertion) shows 41.3% deviation, far exceeding the 25% threshold",
+      "Anomalous behavior (red) detected in multiple zones",
+      "Significant load spikes visible around AbsPos 60 and 320",
+      "Overall trend shows increasing deviation as the motion progresses"
+    ],
+    "immediate_actions": [
+      "Stop the machine and engage emergency stop",
+      "Inspect linear guides and ball screws for visible damage or contamination",
+      "Check and adjust lubrication system",
+      "Perform manual movement test to identify points of resistance",
+      "Calibrate servo motors and check encoder feedback"
+    ],
+    "preventive_maintenance": [
+      "Weekly lubrication system check and refill",
+      "Monthly linear guide and ball screw inspection",
+      "Quarterly servo motor and drive system diagnostics",
+      "Semi-annual backlash measurement and compensation",
+      "Annual full motion system alignment check"
+    ],
+    "estimated_downtime_hours": 8,
+    "spare_parts_required": [
+      "Linear guide bearings",
+      "Ball screw assembly",
+      "Servo motor (if damaged)",
+      "Lubrication pump and lines"
+    ],
+    "safety_precautions": [
+      "Lock out/Tag out before maintenance",
+      "Use proper PPE including safety glasses and gloves",
+      "Ensure proper support when working on elevated components",
+      "Follow confined space procedures if accessing enclosed areas"
+    ],
+    "kb_source": "none"
+  }
+}

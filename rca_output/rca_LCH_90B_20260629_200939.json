@@ -1,0 +1,47 @@
+{
+  "date": "2026-06-29",
+  "plant": "PLANT_01",
+  "machine_id": "LCH_90B",
+  "alarm_type": "ANALYTICAL",
+  "alarm_ts": "2026-06-29T20:09:39",
+  "alarm_count": 12,
+  "rca": {
+    "root_cause_summary": "The ServoLoad vs AbsPos graph shows significant deviations between the actual and predicted ServoLoad across all motion zones, particularly during tool insertion and removal. This pattern suggests a systemic issue with the servo system, likely due to mechanical wear or misalignment in the drive components.",
+    "failure_mode": "Servo system degradation",
+    "severity": "HIGH",
+    "confidence": "92%",
+    "visual_evidence": [
+      "Actual ServoLoad (blue) consistently deviates from Predicted ServoLoad (green) across all zones",
+      "Zone 4 (tool insertion) shows the highest deviation of 43.7%",
+      "All zones exceed the \u00b125% threshold for acceptable deviation",
+      "Anomalous behavior (red line) differs significantly from runtime ServoLoad (orange)",
+      "Deviations are present in both loaded (tool insertion/removal) and unloaded (free movement) states"
+    ],
+    "immediate_actions": [
+      "Perform emergency stop and lockout/tagout procedures",
+      "Inspect servo motors, drive belts, and ball screws for visible wear or damage",
+      "Check and tighten all mechanical connections in the servo system",
+      "Conduct servo tuning and calibration"
+    ],
+    "preventive_maintenance": [
+      "Weekly visual inspection of servo components",
+      "Monthly lubrication of ball screws and linear guides",
+      "Quarterly servo system performance analysis",
+      "Semi-annual replacement of drive belts"
+    ],
+    "estimated_downtime_hours": 8,
+    "spare_parts_required": [
+      "Servo motor",
+      "Drive belts",
+      "Ball screw assembly",
+      "Linear guides"
+    ],
+    "safety_precautions": [
+      "Implement lockout/tagout before servicing",
+      "Wear appropriate PPE including safety glasses and gloves",
+      "Ensure proper ventilation when cleaning components",
+      "Use proper lifting techniques when handling heavy parts"
+    ],
+    "kb_source": "none"
+  }
+}

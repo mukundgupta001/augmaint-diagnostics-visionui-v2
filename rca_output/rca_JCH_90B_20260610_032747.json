@@ -1,0 +1,48 @@
+{
+  "date": "2026-06-10",
+  "plant": "PLANT_01",
+  "machine_id": "JCH_90B",
+  "alarm_type": "ANALYTICAL",
+  "alarm_ts": "2026-06-10T03:27:47",
+  "alarm_count": 1,
+  "rca": {
+    "root_cause_summary": "The ServoLoad vs AbsPos graph for JCH_90B shows significant deviations from predicted values, particularly in zones 4 and 5. The anomalous behavior indicates a potential issue with the servo system, likely related to increased friction or misalignment in the tool insertion and free movement phases.",
+    "failure_mode": "Servo system degradation",
+    "severity": "HIGH",
+    "confidence": "85%",
+    "visual_evidence": [
+      "Actual ServoLoad significantly deviates from predicted values in zones 4 and 5",
+      "Zone-wise % Deviation exceeds the \u00b125% threshold for zones 3, 4, and 5",
+      "Anomalous behavior (red points) concentrated in the 300-360 AbsPos range",
+      "Inconsistent ServoLoad patterns during tool insertion (zone 4) and free movement (zone 5)",
+      "Higher than expected ServoLoad variability across all zones"
+    ],
+    "immediate_actions": [
+      "Perform emergency stop and lockout/tagout procedures",
+      "Inspect servo motors and drives for signs of wear or damage",
+      "Check and adjust tool holder alignment",
+      "Lubricate all moving components in the servo system",
+      "Conduct a thorough calibration of the servo system"
+    ],
+    "preventive_maintenance": [
+      "Weekly: Lubrication of servo system components",
+      "Monthly: Inspection of servo motors and drives",
+      "Quarterly: Full calibration of servo system",
+      "Bi-annually: Replacement of worn servo components"
+    ],
+    "estimated_downtime_hours": 8,
+    "spare_parts_required": [
+      "Servo motor bearings",
+      "Drive belts",
+      "Lubricants",
+      "Calibration tools"
+    ],
+    "safety_precautions": [
+      "Ensure proper lockout/tagout procedures are followed",
+      "Wear appropriate PPE including safety glasses and gloves",
+      "Use proper lifting techniques when handling heavy components",
+      "Follow electrical safety protocols when working with servo drives"
+    ],
+    "kb_source": "none"
+  }
+}

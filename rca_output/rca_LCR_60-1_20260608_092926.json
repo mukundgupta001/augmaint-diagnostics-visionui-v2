@@ -1,0 +1,50 @@
+{
+  "date": "2026-06-08",
+  "plant": "PLANT_01",
+  "machine_id": "LCR_60-1",
+  "alarm_type": "ANALYTICAL",
+  "alarm_ts": "2026-06-08T09:29:26",
+  "alarm_count": 1,
+  "rca": {
+    "root_cause_summary": "The servo load on axis 0 has experienced a sudden and extreme spike, reaching approximately 140% of the predicted mean load. This drastic increase, followed by an immediate drop to near-zero load, indicates a severe mechanical failure or obstruction in the axis movement system.",
+    "failure_mode": "Servo overload on axis 0 due to mechanical obstruction or component failure",
+    "severity": "CRITICAL",
+    "confidence": "95%",
+    "visual_evidence": [
+      "Sudden spike in actual mean load to ~140%",
+      "Immediate drop to near-zero load after spike",
+      "Consistent anomaly detection (red dots) after the spike",
+      "Percentage difference reaching 100% and maintaining",
+      "Normal operation pattern before the sudden event"
+    ],
+    "immediate_actions": [
+      "Immediately stop machine operation",
+      "Inspect axis 0 for physical obstructions or damage",
+      "Check servo motor and drive for electrical issues",
+      "Verify integrity of mechanical components (ballscrew, bearings, etc.)",
+      "Review recent machining programs for potential errors"
+    ],
+    "preventive_maintenance": [
+      "Weekly visual inspection of axis components",
+      "Monthly lubrication of moving parts",
+      "Quarterly servo system calibration",
+      "Bi-annual replacement of worn mechanical components",
+      "Annual full system overhaul"
+    ],
+    "estimated_downtime_hours": 24,
+    "spare_parts_required": [
+      "Servo motor",
+      "Ball screw assembly",
+      "Linear guides",
+      "Coupling",
+      "Bearings"
+    ],
+    "safety_precautions": [
+      "Lock out/Tag out before inspection",
+      "Use proper PPE including safety glasses and gloves",
+      "Ensure machine is fully powered down before servicing",
+      "Use proper lifting equipment if replacing heavy components"
+    ],
+    "kb_source": "none"
+  }
+}

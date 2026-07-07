@@ -1,0 +1,50 @@
+{
+  "date": "2026-06-29",
+  "plant": "PLANT_01",
+  "machine_id": "LCH_80A",
+  "alarm_type": "ANALYTICAL",
+  "alarm_ts": "2026-06-29T20:09:39",
+  "alarm_count": 12,
+  "rca": {
+    "root_cause_summary": "The ServoLoad vs AbsPos graph shows significant deviations between actual and predicted ServoLoad, particularly in zones 3-5. The zone-wise deviation chart indicates all zones except zone 1 exceed the 25% threshold, with zones 3-5 showing critical deviations above 28%.",
+    "failure_mode": "Servo motor overload due to mechanical resistance or obstruction",
+    "severity": "HIGH",
+    "confidence": "92%",
+    "visual_evidence": [
+      "Actual ServoLoad (blue) consistently higher than predicted (green) in zones 3-5",
+      "Zone 4 (tool insertion) shows highest deviation at 39%",
+      "Anomalous behavior (red line) detected in multiple zones",
+      "Spike in ServoLoad around AbsPos 50-60 indicating potential obstruction",
+      "Consistent deviation pattern suggests systemic issue rather than isolated event"
+    ],
+    "immediate_actions": [
+      "Stop machine operation immediately",
+      "Inspect tool path for obstructions or debris",
+      "Check servo motor and drive system for signs of wear or damage",
+      "Verify lubrication levels in all moving components",
+      "Conduct manual movement test to identify points of resistance"
+    ],
+    "preventive_maintenance": [
+      "Weekly inspection of servo system components",
+      "Monthly lubrication of all moving parts",
+      "Quarterly alignment check of machine axes",
+      "Bi-annual replacement of worn mechanical components",
+      "Annual calibration of servo motors and drives"
+    ],
+    "estimated_downtime_hours": 8,
+    "spare_parts_required": [
+      "Servo motor",
+      "Drive unit",
+      "Ball screw assembly",
+      "Linear guides",
+      "Coupling"
+    ],
+    "safety_precautions": [
+      "Lock out/Tag out before inspection",
+      "Wear appropriate PPE including safety glasses and gloves",
+      "Ensure proper ventilation when inspecting internal components",
+      "Use proper lifting techniques when handling heavy parts"
+    ],
+    "kb_source": "none"
+  }
+}

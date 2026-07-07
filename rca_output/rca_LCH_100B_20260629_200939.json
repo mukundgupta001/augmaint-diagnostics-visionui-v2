@@ -1,0 +1,47 @@
+{
+  "date": "2026-06-29",
+  "plant": "PLANT_01",
+  "machine_id": "LCH_100B",
+  "alarm_type": "ANALYTICAL",
+  "alarm_ts": "2026-06-29T20:09:39",
+  "alarm_count": 13,
+  "rca": {
+    "root_cause_summary": "The ServoLoad vs AbsPos graph for LCH_100B shows significant deviations from predicted values, particularly in zones 1, 2, and 4. The anomalous behavior indicates a potential issue with the servo system, likely due to wear or misalignment in the mechanical components responsible for tool removal and insertion.",
+    "failure_mode": "Servo system misalignment or wear",
+    "severity": "HIGH",
+    "confidence": "85%",
+    "visual_evidence": [
+      "Actual ServoLoad significantly deviates from Predicted ServoLoad in multiple zones",
+      "Zone 2 (tool removal) shows the highest deviation of 47.9%",
+      "Zone 4 (tool insertion) exhibits a 32.3% deviation",
+      "Anomalous behavior (red line) is particularly pronounced in the latter half of the cycle",
+      "All zones exceed the \u00b125% threshold for acceptable deviation"
+    ],
+    "immediate_actions": [
+      "Perform emergency stop and lockout/tagout procedures",
+      "Inspect servo motors and drive systems for signs of wear or damage",
+      "Check and adjust tool holder alignment",
+      "Verify and recalibrate position sensors"
+    ],
+    "preventive_maintenance": [
+      "Weekly: Lubricate servo system components",
+      "Monthly: Check and adjust servo motor alignment",
+      "Quarterly: Perform full servo system calibration",
+      "Bi-annually: Replace worn mechanical components in tool change mechanism"
+    ],
+    "estimated_downtime_hours": 8,
+    "spare_parts_required": [
+      "Servo motor bearings",
+      "Tool holder springs",
+      "Position sensor assembly",
+      "Servo drive unit"
+    ],
+    "safety_precautions": [
+      "Ensure proper lockout/tagout before servicing",
+      "Wear appropriate PPE including safety glasses and gloves",
+      "Use proper lifting techniques when handling heavy components",
+      "Follow electrical safety protocols when working with servo systems"
+    ],
+    "kb_source": "none"
+  }
+}

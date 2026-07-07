@@ -1,0 +1,47 @@
+{
+  "date": "2026-06-29",
+  "plant": "PLANT_01",
+  "machine_id": "LCH_60B",
+  "alarm_type": "ANALYTICAL",
+  "alarm_ts": "2026-06-29T20:09:39",
+  "alarm_count": 17,
+  "rca": {
+    "root_cause_summary": "The ServoLoad vs AbsPos graph shows significant deviations from predicted values across multiple motion zones, particularly during tool removal and insertion. This pattern suggests a misalignment or wear in the machine's servo system, likely affecting the tool change mechanism.",
+    "failure_mode": "Servo system misalignment or wear",
+    "severity": "HIGH",
+    "confidence": "85%",
+    "visual_evidence": [
+      "Actual ServoLoad consistently deviates from Predicted ServoLoad across all zones",
+      "Highest deviation (34.6%) observed in Zone 5 (free movement)",
+      "Anomalous behavior peaks during tool removal (Zone 2) and insertion (Zone 4)",
+      "All motion zones exceed the \u00b125% threshold for deviation",
+      "Erratic spikes in ServoLoad visible, especially around AbsPos 50-75 and 300-350"
+    ],
+    "immediate_actions": [
+      "Perform emergency stop and lockout/tagout procedures",
+      "Inspect servo motors and drives for visible damage or loose connections",
+      "Check and recalibrate servo system alignment",
+      "Verify integrity of tool change mechanism components"
+    ],
+    "preventive_maintenance": [
+      "Weekly: Lubricate servo system components",
+      "Monthly: Check and adjust servo system alignment",
+      "Quarterly: Perform comprehensive servo system diagnostics",
+      "Bi-annually: Replace worn servo components"
+    ],
+    "estimated_downtime_hours": 8,
+    "spare_parts_required": [
+      "Servo motor bearings",
+      "Servo drive unit",
+      "Tool change mechanism components",
+      "Alignment shims and fasteners"
+    ],
+    "safety_precautions": [
+      "Implement lockout/tagout before servicing",
+      "Wear appropriate PPE including safety glasses and gloves",
+      "Ensure proper grounding before handling electronic components",
+      "Use proper lifting techniques for heavy components"
+    ],
+    "kb_source": "none"
+  }
+}

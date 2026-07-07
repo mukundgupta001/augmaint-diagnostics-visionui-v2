@@ -1,0 +1,50 @@
+{
+  "date": "2026-06-08",
+  "plant": "PLANT_01",
+  "machine_id": "LCB_80",
+  "alarm_type": "ANALYTICAL",
+  "alarm_ts": "2026-06-08T09:29:26",
+  "alarm_count": 1,
+  "rca": {
+    "root_cause_summary": "The servo current data shows significant anomalies across all three paths, particularly in ServoCurrent_1_path1 with sustained high values and sudden spikes. This pattern suggests a severe malfunction in the servo motor system, likely due to mechanical obstruction or electrical failure.",
+    "failure_mode": "Servo motor system malfunction",
+    "severity": "CRITICAL",
+    "confidence": "95%",
+    "visual_evidence": [
+      "ServoCurrent_1_path1 shows sustained high negative values around -50",
+      "Sudden spikes in ServoCurrent_1_path1 reaching -60 and near 0",
+      "ServoCurrent_0_path1 experiences a sharp drop to -20",
+      "ServoCurrent_2_path1 shows an unusual spike to about 14",
+      "Multiple red anomaly points detected across all paths"
+    ],
+    "immediate_actions": [
+      "Immediately stop machine operation",
+      "Inspect servo motors and drives for physical damage",
+      "Check for mechanical obstructions in the axis movement",
+      "Verify electrical connections and wiring integrity",
+      "Run diagnostics on the servo control system"
+    ],
+    "preventive_maintenance": [
+      "Weekly visual inspection of servo motors and drives",
+      "Monthly lubrication of moving parts",
+      "Quarterly electrical system check",
+      "Bi-annual servo system calibration",
+      "Annual replacement of servo motor bearings"
+    ],
+    "estimated_downtime_hours": 24,
+    "spare_parts_required": [
+      "Servo motor",
+      "Servo drive",
+      "Encoder",
+      "Power cable",
+      "Feedback cable"
+    ],
+    "safety_precautions": [
+      "Lock out/Tag out before servicing",
+      "Wear appropriate PPE including safety glasses and gloves",
+      "Ensure proper grounding before handling electrical components",
+      "Use proper lifting techniques when handling heavy components"
+    ],
+    "kb_source": "none"
+  }
+}

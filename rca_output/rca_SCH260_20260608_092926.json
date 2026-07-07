@@ -1,0 +1,48 @@
+{
+  "date": "2026-06-08",
+  "plant": "PLANT_01",
+  "machine_id": "SCH260",
+  "alarm_type": "ANALYTICAL",
+  "alarm_ts": "2026-06-08T09:29:26",
+  "alarm_count": 2,
+  "rca": {
+    "root_cause_summary": "The image provided is a solid navy blue color without any visible scatter plot or data points. This suggests a complete loss of sensor data or display functionality, potentially indicating a critical system failure or communication breakdown in the CNC machine's monitoring system.",
+    "failure_mode": "Complete sensor data loss or display malfunction",
+    "severity": "CRITICAL",
+    "confidence": "95%",
+    "visual_evidence": [
+      "Solid navy blue screen",
+      "Absence of any data points or axes",
+      "No visible scatter plot elements",
+      "Lack of any machine status indicators",
+      "Complete absence of visual information"
+    ],
+    "immediate_actions": [
+      "Check power supply to monitoring system",
+      "Verify network connections",
+      "Reboot monitoring software",
+      "Inspect sensor connections",
+      "Contact IT support for system diagnostics"
+    ],
+    "preventive_maintenance": [
+      "Weekly inspection of monitoring system connections",
+      "Monthly software updates and system checks",
+      "Quarterly calibration of sensors",
+      "Bi-annual full system diagnostic"
+    ],
+    "estimated_downtime_hours": 4,
+    "spare_parts_required": [
+      "Display unit",
+      "Data acquisition module",
+      "Network interface card",
+      "Power supply unit"
+    ],
+    "safety_precautions": [
+      "Ensure machine is in safe mode before diagnostics",
+      "Use proper lockout/tagout procedures",
+      "Wear appropriate PPE when checking electrical components",
+      "Follow ESD protocols when handling electronic parts"
+    ],
+    "kb_source": "none"
+  }
+}
