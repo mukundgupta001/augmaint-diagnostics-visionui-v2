@@ -175,17 +175,9 @@ function renderResult(data) {
     <div class="metric"><div class="metric-value">${(data.rca && data.rca.estimated_downtime) || "—"}</div><div class="metric-label">Est. downtime</div></div>
   `;
 
-  // Pareto table + chart
-  const tbody = document.querySelector("#paretoTable tbody");
-  tbody.innerHTML = (data.top_counts || []).map((row, i) => `
-    <tr>
-      <td>${i + 1}</td>
-      <td>${row.machine ?? row.target_machine ?? "—"}</td>
-      <td><span class="chip">${row.display_alarm ?? row.alarm_type ?? "—"}</span></td>
-      <td class="num">${row.count ?? row.alarm_count ?? "—"}</td>
-    </tr>`).join("");
-
-  drawParetoChart(data.top_counts || []);
+  // Machine list (colored-bar rows) + insight panel (stats + donut)
+  renderMachineList(data.top_counts || [], data.machine_breakdown || {});
+  renderInsightPanel(data.top_counts || [], data.rca || {});
 
   // Inspector panel
   $("confidenceBlock").classList.remove("hidden");
@@ -215,32 +207,174 @@ function renderResult(data) {
   renderChatIntro(data);
 }
 
-function drawParetoChart(topCounts) {
-  const ctx = $("paretoChart").getContext("2d");
-  const labels = topCounts.map((r) => `${r.machine ?? r.target_machine}\n${r.display_alarm ?? r.alarm_type ?? ""}`);
-  const counts = topCounts.map((r) => r.count ?? r.alarm_count ?? 0);
+// Same palette used server-side in DiagnosticDashboard.PALETTE, kept in sync
+// so the web list and the rendered dashboard PNG read as the same product.
+const ROW_PALETTE = ["#ef4444", "#f97316", "#0ea5e9", "#4ade80", "#c084fc"];
 
+let lastTopCounts = [];
+let lastMachineBreakdown = {};
+
+function renderMachineList(topCounts, machineBreakdown) {
+  lastTopCounts = topCounts;
+  lastMachineBreakdown = machineBreakdown || {};
+
+  const sorted = [...topCounts].sort(
+    (a, b) => (b.count ?? b.alarm_count ?? 0) - (a.count ?? a.alarm_count ?? 0)
+  );
+
+  const machines = sorted.map((row) => row.machine ?? row.target_machine ?? "—");
+  const counts = sorted.map((row) => row.count ?? row.alarm_count ?? 0);
+  const colors = sorted.map((_, i) => ROW_PALETTE[i % ROW_PALETTE.length]);
+
+  // ── Bar chart (clickable — tap a bar to open that machine's full breakdown) ──
+  const ctx = $("paretoChart").getContext("2d");
   if (paretoChartInstance) paretoChartInstance.destroy();
   paretoChartInstance = new Chart(ctx, {
     type: "bar",
     data: {
-      labels,
+      labels: machines,
       datasets: [{
         data: counts,
-        backgroundColor: "rgba(77,127,255,0.85)",
+        backgroundColor: colors,
         borderRadius: 6,
-        maxBarThickness: 60,
+        maxBarThickness: 46,
       }],
     },
     options: {
       responsive: true,
-      plugins: { legend: { display: false } },
+      maintainAspectRatio: false,
+      onClick: (evt, elements) => {
+        if (!elements.length) return;
+        const idx = elements[0].index;
+        selectMachine(machines[idx], $("machineList"));
+      },
+      onHover: (evt, elements) => {
+        evt.native.target.style.cursor = elements.length ? "pointer" : "default";
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (item) => `${item.raw} alarm(s) — tap for full breakdown`,
+          },
+        },
+      },
       scales: {
-        x: { ticks: { color: "#8891ab", font: { size: 11 } }, grid: { display: false } },
-        y: { beginAtZero: true, ticks: { color: "#8891ab" }, grid: { color: "#232b45" } },
+        x: {
+          ticks: { color: "#a0aec0", font: { size: 10.5 }, maxRotation: 40, minRotation: 0 },
+          grid: { display: false },
+        },
+        y: {
+          beginAtZero: true,
+          ticks: { color: "#a0aec0", precision: 0 },
+          grid: { color: "rgba(226,232,255,0.06)" },
+        },
       },
     },
   });
+
+  // ── Row list underneath (same data, easier to scan/tap on mobile) ──
+  const list = $("machineList");
+  list.innerHTML = sorted.map((row, i) => {
+    const machine = row.machine ?? row.target_machine ?? "—";
+    const alarm = row.display_alarm ?? row.alarm_type ?? "—";
+    const count = row.count ?? row.alarm_count ?? 0;
+    const color = ROW_PALETTE[i % ROW_PALETTE.length];
+    return `
+      <div class="machine-item" style="--bar-color:${color}" data-machine="${machine}">
+        <span class="m-rank">${i + 1}</span>
+        <div>
+          <div class="m-id">${machine}</div>
+          <div class="m-alarm">${alarm}</div>
+        </div>
+        <div class="m-count-wrap">
+          <div class="m-count" style="color:${color}">${count}</div>
+          <div class="m-count-label">alarms</div>
+        </div>
+      </div>`;
+  }).join("");
+
+  list.querySelectorAll(".machine-item").forEach((el) => {
+    const color = el.style.getPropertyValue("--bar-color");
+    el.style.borderLeft = `6px solid ${color}`;
+    el.style.paddingLeft = "16px";
+  });
+
+  list.querySelectorAll(".machine-item").forEach((el) => {
+    el.addEventListener("click", () => selectMachine(el.dataset.machine, list));
+  });
+}
+
+function selectMachine(machineId, listEl) {
+  listEl.querySelectorAll(".machine-item").forEach((el) => {
+    el.classList.toggle("selected", el.dataset.machine === machineId);
+  });
+
+  // Full per-machine breakdown from the backend (every alarm type that
+  // machine had on the resolved date) — not just whichever single row
+  // happened to survive the top-N pareto truncation.
+  const rows = lastMachineBreakdown[machineId] || [];
+
+  const card = $("machineDrilldownCard");
+  const title = $("machineDrilldownTitle");
+  const tbody = document.querySelector("#machineDrilldownTable tbody");
+
+  const total = rows.reduce((sum, r) => sum + (r.alarm_count || 0), 0);
+  title.textContent = `${machineId} — ${total} alarm(s) across ${rows.length} type(s)`;
+  tbody.innerHTML = rows.length
+    ? rows.map((row, i) => `
+      <tr>
+        <td>${i + 1}</td>
+        <td>${machineId}</td>
+        <td><span class="chip">${row.alarm_display}</span></td>
+        <td class="num">${row.alarm_count}</td>
+      </tr>`).join("")
+    : `<tr><td colspan="4">No breakdown available for this machine.</td></tr>`;
+  card.classList.remove("hidden");
+  card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+let donutChartInstance = null;
+
+function renderInsightPanel(topCounts, rca) {
+  const total = topCounts.reduce((sum, r) => sum + (r.count ?? r.alarm_count ?? 0), 0);
+  const machines = new Set(topCounts.map((r) => r.machine ?? r.target_machine)).size;
+
+  $("statTotal").textContent = total || "—";
+  $("statMachines").textContent = machines || "—";
+  $("statSeverity").textContent = rca.severity || "—";
+  $("donutCenterNum").textContent = total || "—";
+
+  // Donut shows alarm-type distribution across the top-N result — the data
+  // we actually have. (RCA severity is currently only computed for the #1
+  // machine, not every row, so a severity-split donut would be fabricated
+  // for every other slice — swap this in once every row carries severity.)
+  const byType = {};
+  topCounts.forEach((r) => {
+    const label = r.display_alarm ?? r.alarm_type ?? "Unknown";
+    byType[label] = (byType[label] || 0) + (r.count ?? r.alarm_count ?? 0);
+  });
+  const labels = Object.keys(byType);
+  const values = Object.values(byType);
+  const colors = labels.map((_, i) => ROW_PALETTE[i % ROW_PALETTE.length]);
+
+  const ctx = $("donutChart").getContext("2d");
+  if (donutChartInstance) donutChartInstance.destroy();
+  donutChartInstance = new Chart(ctx, {
+    type: "doughnut",
+    data: { labels, datasets: [{ data: values, backgroundColor: colors, borderWidth: 0 }] },
+    options: {
+      cutout: "72%",
+      plugins: { legend: { display: false }, tooltip: { enabled: true } },
+      responsive: false,
+    },
+  });
+
+  $("donutLegend").innerHTML = labels.map((label, i) => `
+    <div class="donut-legend-row">
+      <span class="donut-legend-dot" style="background:${colors[i]}"></span>
+      ${label} &middot; ${values[i]}
+    </div>`).join("");
 }
 
 function renderRcaTab(rca) {

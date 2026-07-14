@@ -151,6 +151,7 @@ def _rca_summary(result: dict) -> dict:
         "image_key": result.get("image_key"),
         "kb_source": get_alarm_pdf(result["alarm_type"]),
         "top_counts": _serialize_top_counts(result["top_counts"]),
+        "machine_breakdown": result.get("machine_breakdown", {}),
         "rca": rca,
         "has_dashboard": bool(result.get("dashboard_path")),
         "has_image": result.get("anomaly_image") is not None,
@@ -293,7 +294,10 @@ def get_pareto(run_id: str):
     result = RUN_STORE.get(run_id)
     if not result:
         raise HTTPException(404, "Unknown run_id")
-    return {"top_counts": _serialize_top_counts(result["top_counts"])}
+    return {
+        "top_counts": _serialize_top_counts(result["top_counts"]),
+        "machine_breakdown": result.get("machine_breakdown", {}),
+    }
 
 
 @app.get("/api/rca/{run_id}")

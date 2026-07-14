@@ -6,41 +6,45 @@
   "alarm_ts": "2026-06-29T20:09:39",
   "alarm_count": 17,
   "rca": {
-    "root_cause_summary": "The ServoLoad vs AbsPos graph shows significant deviations from predicted values across multiple motion zones, particularly during tool removal and insertion. This pattern suggests a misalignment or wear in the machine's servo system, likely affecting the tool change mechanism.",
-    "failure_mode": "Servo system misalignment or wear",
+    "root_cause_summary": "The ServoLoad vs AbsPos graph for LCH_60B shows significant deviations from predicted behavior across multiple motion zones, particularly during tool removal and insertion. The zone-wise deviation percentages consistently exceed the \u00b125% threshold, indicating a systemic issue with the servo system's performance.",
+    "failure_mode": "Servo system performance degradation",
     "severity": "HIGH",
-    "confidence": "85%",
+    "confidence": "92%",
     "visual_evidence": [
-      "Actual ServoLoad consistently deviates from Predicted ServoLoad across all zones",
-      "Highest deviation (34.6%) observed in Zone 5 (free movement)",
-      "Anomalous behavior peaks during tool removal (Zone 2) and insertion (Zone 4)",
-      "All motion zones exceed the \u00b125% threshold for deviation",
-      "Erratic spikes in ServoLoad visible, especially around AbsPos 50-75 and 300-350"
+      "Actual ServoLoad (blue) frequently deviates from Predicted ServoLoad (green)",
+      "Zone 2 (tool removal) shows 29.7% deviation",
+      "Zone 4 (tool insertion) shows 33.4% deviation",
+      "All zones exceed the \u00b125% deviation threshold",
+      "Anomalous behavior (red line) diverges significantly from runtime ServoLoad (orange)"
     ],
     "immediate_actions": [
       "Perform emergency stop and lockout/tagout procedures",
-      "Inspect servo motors and drives for visible damage or loose connections",
-      "Check and recalibrate servo system alignment",
-      "Verify integrity of tool change mechanism components"
+      "Inspect servo motors and drives for signs of wear or damage",
+      "Check and tighten all electrical connections in the servo system",
+      "Verify servo system calibration and adjust if necessary",
+      "Run diagnostics on the CNC control system"
     ],
     "preventive_maintenance": [
-      "Weekly: Lubricate servo system components",
-      "Monthly: Check and adjust servo system alignment",
-      "Quarterly: Perform comprehensive servo system diagnostics",
-      "Bi-annually: Replace worn servo components"
+      "Weekly: Lubricate servo motor bearings",
+      "Monthly: Check and clean servo motor cooling fans",
+      "Quarterly: Perform full servo system calibration",
+      "Bi-annually: Replace servo motor brushes (if applicable)",
+      "Annually: Conduct comprehensive servo system performance analysis"
     ],
     "estimated_downtime_hours": 8,
     "spare_parts_required": [
-      "Servo motor bearings",
-      "Servo drive unit",
-      "Tool change mechanism components",
-      "Alignment shims and fasteners"
+      "Servo motor",
+      "Servo drive",
+      "Encoder",
+      "Power supply unit",
+      "Control board"
     ],
     "safety_precautions": [
-      "Implement lockout/tagout before servicing",
+      "Ensure proper lockout/tagout procedures are followed",
       "Wear appropriate PPE including safety glasses and gloves",
-      "Ensure proper grounding before handling electronic components",
-      "Use proper lifting techniques for heavy components"
+      "Use proper lifting techniques when handling heavy components",
+      "Discharge any stored electrical energy before servicing",
+      "Follow all electrical safety protocols when working with servo systems"
     ],
     "kb_source": "none"
   }

@@ -6,44 +6,44 @@
   "alarm_ts": "2026-06-08T09:29:26",
   "alarm_count": 1,
   "rca": {
-    "root_cause_summary": "The servo current data shows significant anomalies across all three paths, particularly in ServoCurrent_1_path1 with sustained high values and sudden spikes. This pattern suggests a severe malfunction in the servo motor system, likely due to mechanical obstruction or electrical failure.",
-    "failure_mode": "Servo motor system malfunction",
+    "root_cause_summary": "The servo current data shows significant anomalies across all three paths, particularly in ServoCurrent_1_path1 where there's a sustained deviation from normal operating range. This pattern suggests a severe malfunction in the servo system, likely due to a mechanical obstruction or electrical failure in the servo motor or drive.",
+    "failure_mode": "Servo system malfunction - possible mechanical obstruction or electrical failure",
     "severity": "CRITICAL",
     "confidence": "95%",
     "visual_evidence": [
-      "ServoCurrent_1_path1 shows sustained high negative values around -50",
-      "Sudden spikes in ServoCurrent_1_path1 reaching -60 and near 0",
-      "ServoCurrent_0_path1 experiences a sharp drop to -20",
-      "ServoCurrent_2_path1 shows an unusual spike to about 14",
-      "Multiple red anomaly points detected across all paths"
+      "ServoCurrent_1_path1 shows sustained anomalous readings around -50",
+      "Sudden spike and drop in ServoCurrent_1_path1 near the end of the time series",
+      "Brief but extreme deviation in ServoCurrent_0_path1",
+      "Abnormal spike in ServoCurrent_2_path1",
+      "Multiple red anomaly indicators across all paths"
     ],
     "immediate_actions": [
-      "Immediately stop machine operation",
-      "Inspect servo motors and drives for physical damage",
-      "Check for mechanical obstructions in the axis movement",
-      "Verify electrical connections and wiring integrity",
-      "Run diagnostics on the servo control system"
+      "Perform emergency stop of the machine",
+      "Inspect servo motors and drives for visible damage",
+      "Check for mechanical obstructions in the servo system",
+      "Test electrical connections and power supply to servo components",
+      "Review recent machining programs for potential issues"
     ],
     "preventive_maintenance": [
-      "Weekly visual inspection of servo motors and drives",
+      "Weekly inspection of servo system components",
       "Monthly lubrication of moving parts",
-      "Quarterly electrical system check",
-      "Bi-annual servo system calibration",
-      "Annual replacement of servo motor bearings"
+      "Quarterly calibration of servo motors",
+      "Bi-annual electrical system check",
+      "Annual replacement of wear-prone components"
     ],
     "estimated_downtime_hours": 24,
     "spare_parts_required": [
       "Servo motor",
       "Servo drive",
       "Encoder",
-      "Power cable",
-      "Feedback cable"
+      "Power supply unit",
+      "Control board"
     ],
     "safety_precautions": [
       "Lock out/Tag out before servicing",
       "Wear appropriate PPE including safety glasses and gloves",
       "Ensure proper grounding before handling electrical components",
-      "Use proper lifting techniques when handling heavy components"
+      "Use proper lifting techniques for heavy components"
     ],
     "kb_source": "none"
   }

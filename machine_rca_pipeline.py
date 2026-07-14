@@ -1056,20 +1056,45 @@ class MachineDiagnosticsPipeline:
             primary_rca       = {}
             primary_json_path = self.cfg.OUTPUT_DIR / "rca_unknown.json"
 
+        # ── Full per-machine alarm breakdown (every alarm type, not just the
+        # top-N cut) — built from raw_df, which holds every alarm record for
+        # the resolved date across all machines. This is what the frontend's
+        # "tap a bar for that machine's full alarm breakdown" panel needs;
+        # top_counts alone only has the globally top-N machine+alarm pairs,
+        # so most machines had zero rows in it and showed "no breakdown".
+        machine_breakdown: dict = {}
+        if raw_df is not None and not raw_df.empty:
+            per_machine_counts = (
+                raw_df.groupby(["machine_id", "error_code", "alarm_display"])
+                      .size()
+                      .reset_index(name="alarm_count")
+                      .sort_values("alarm_count", ascending=False)
+            )
+            for m_id, grp in per_machine_counts.groupby("machine_id"):
+                machine_breakdown[str(m_id)] = [
+                    {
+                        "alarm_type":    str(r["error_code"]),
+                        "alarm_display": str(r["alarm_display"]),
+                        "alarm_count":   int(r["alarm_count"]),
+                    }
+                    for _, r in grp.iterrows()
+                ]
+
         return {
-            "top_counts":     top_counts,
-            "target_machine": target_machine,
-            "alarm_type":     target_alarm_type,
-            "alarm_ts":       target_ts,
-            "alarm_count":    target_alarm_count,
-            "dashboard_path": dashboard_path,
-            "rca_json_path":  primary_json_path,
-            "rca":            primary_rca,
-            "anomaly_image":  anomaly_image,
-            "image_key":      image_key,
-            "requested_date": target_date,
-            "resolved_date":  resolved_date_str,
-            "date_fallback":  analyzer.date_fallback,
+            "top_counts":        top_counts,
+            "machine_breakdown": machine_breakdown,
+            "target_machine":    target_machine,
+            "alarm_type":        target_alarm_type,
+            "alarm_ts":          target_ts,
+            "alarm_count":       target_alarm_count,
+            "dashboard_path":    dashboard_path,
+            "rca_json_path":     primary_json_path,
+            "rca":               primary_rca,
+            "anomaly_image":     anomaly_image,
+            "image_key":         image_key,
+            "requested_date":    target_date,
+            "resolved_date":     resolved_date_str,
+            "date_fallback":     analyzer.date_fallback,
         }
 
     def run_range(

@@ -6,43 +6,41 @@
   "alarm_ts": "2026-06-29T20:09:39",
   "alarm_count": 7,
   "rca": {
-    "root_cause_summary": "The servo load is significantly deviating from the predicted values across multiple motion zones, particularly during tool insertion and free movement phases. This suggests a misalignment or mechanical resistance in the machine's motion system, likely due to wear or improper lubrication.",
-    "failure_mode": "Servo Load Deviation",
+    "root_cause_summary": "The servo load deviates significantly from the predicted values across multiple motion zones, particularly during tool insertion and free movement. This pattern suggests a misalignment or wear in the spindle bearings, causing increased friction and inconsistent load distribution.",
+    "failure_mode": "Spindle bearing wear or misalignment",
     "severity": "HIGH",
-    "confidence": "92%",
+    "confidence": "85%",
     "visual_evidence": [
       "Actual servo load (blue) consistently higher than predicted (green) in zones 3-5",
-      "Zone 4 (tool insertion) shows 41.3% deviation, far exceeding the 25% threshold",
-      "Anomalous behavior (red) detected in multiple zones",
-      "Significant load spikes visible around AbsPos 60 and 320",
-      "Overall trend shows increasing deviation as the motion progresses"
+      "Highest deviation (41.3%) observed during tool insertion (zone 4)",
+      "Anomalous behavior (red) detected in multiple zones, especially 3-5",
+      "Servo load fluctuations more erratic than expected in free movement zones",
+      "Zone-wise % deviation exceeds 25% threshold in 4 out of 5 zones"
     ],
     "immediate_actions": [
-      "Stop the machine and engage emergency stop",
-      "Inspect linear guides and ball screws for visible damage or contamination",
-      "Check and adjust lubrication system",
-      "Perform manual movement test to identify points of resistance",
-      "Calibrate servo motors and check encoder feedback"
+      "Stop machine operation",
+      "Inspect spindle bearings for visible wear or damage",
+      "Check spindle alignment using dial indicator",
+      "Measure runout at various points along the spindle",
+      "Lubricate spindle bearings if maintenance is overdue"
     ],
     "preventive_maintenance": [
-      "Weekly lubrication system check and refill",
-      "Monthly linear guide and ball screw inspection",
-      "Quarterly servo motor and drive system diagnostics",
-      "Semi-annual backlash measurement and compensation",
-      "Annual full motion system alignment check"
+      "Spindle bearing inspection and lubrication (Monthly)",
+      "Spindle alignment check (Quarterly)",
+      "Vibration analysis of spindle assembly (Bi-annually)",
+      "Thermal imaging of spindle during operation (Quarterly)"
     ],
     "estimated_downtime_hours": 8,
     "spare_parts_required": [
-      "Linear guide bearings",
-      "Ball screw assembly",
-      "Servo motor (if damaged)",
-      "Lubrication pump and lines"
+      "Spindle bearings",
+      "Bearing seals",
+      "High-precision lubricant"
     ],
     "safety_precautions": [
-      "Lock out/Tag out before maintenance",
-      "Use proper PPE including safety glasses and gloves",
-      "Ensure proper support when working on elevated components",
-      "Follow confined space procedures if accessing enclosed areas"
+      "Lock out/tag out power before inspection",
+      "Wear safety glasses and gloves during inspection",
+      "Use proper lifting equipment if removing spindle",
+      "Ensure area is clear of debris and oil before restarting"
     ],
     "kb_source": "none"
   }

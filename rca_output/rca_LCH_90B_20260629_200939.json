@@ -6,41 +6,41 @@
   "alarm_ts": "2026-06-29T20:09:39",
   "alarm_count": 12,
   "rca": {
-    "root_cause_summary": "The ServoLoad vs AbsPos graph shows significant deviations between the actual and predicted ServoLoad across all motion zones, particularly during tool insertion and removal. This pattern suggests a systemic issue with the servo system, likely due to mechanical wear or misalignment in the drive components.",
-    "failure_mode": "Servo system degradation",
+    "root_cause_summary": "The ServoLoad vs AbsPos graph shows significant deviations between the actual and predicted ServoLoad across all motion zones, particularly during tool insertion and removal. This indicates a severe misalignment or wear in the machine's drive system, likely affecting the ball screw or linear guides.",
+    "failure_mode": "Servo drive system misalignment or wear",
     "severity": "HIGH",
     "confidence": "92%",
     "visual_evidence": [
       "Actual ServoLoad (blue) consistently deviates from Predicted ServoLoad (green) across all zones",
       "Zone 4 (tool insertion) shows the highest deviation of 43.7%",
       "All zones exceed the \u00b125% threshold for acceptable deviation",
-      "Anomalous behavior (red line) differs significantly from runtime ServoLoad (orange)",
-      "Deviations are present in both loaded (tool insertion/removal) and unloaded (free movement) states"
+      "Anomalous behavior (red line) diverges significantly from runtime ServoLoad (orange)",
+      "Spikes in actual ServoLoad during tool removal and insertion phases"
     ],
     "immediate_actions": [
       "Perform emergency stop and lockout/tagout procedures",
-      "Inspect servo motors, drive belts, and ball screws for visible wear or damage",
-      "Check and tighten all mechanical connections in the servo system",
-      "Conduct servo tuning and calibration"
+      "Inspect ball screw and linear guides for visible damage or excessive wear",
+      "Check and adjust servo motor alignment",
+      "Verify and recalibrate position sensors"
     ],
     "preventive_maintenance": [
-      "Weekly visual inspection of servo components",
-      "Monthly lubrication of ball screws and linear guides",
-      "Quarterly servo system performance analysis",
-      "Semi-annual replacement of drive belts"
+      "Lubricate ball screw and linear guides weekly",
+      "Check servo motor alignment monthly",
+      "Perform vibration analysis on drive system quarterly",
+      "Replace ball screw bearings annually"
     ],
     "estimated_downtime_hours": 8,
     "spare_parts_required": [
-      "Servo motor",
-      "Drive belts",
       "Ball screw assembly",
-      "Linear guides"
+      "Linear guide rails",
+      "Servo motor coupling",
+      "Position sensor"
     ],
     "safety_precautions": [
-      "Implement lockout/tagout before servicing",
+      "Use proper lockout/tagout procedures",
       "Wear appropriate PPE including safety glasses and gloves",
-      "Ensure proper ventilation when cleaning components",
-      "Use proper lifting techniques when handling heavy parts"
+      "Ensure proper ventilation when cleaning or lubricating components",
+      "Use proper lifting techniques when handling heavy components"
     ],
     "kb_source": "none"
   }

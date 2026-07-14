@@ -6,44 +6,42 @@
   "alarm_ts": "2026-06-29T20:09:39",
   "alarm_count": 12,
   "rca": {
-    "root_cause_summary": "The ServoLoad vs AbsPos graph shows significant deviations between actual and predicted ServoLoad, particularly in zones 3-5. The zone-wise deviation chart indicates all zones except zone 1 exceed the 25% threshold, with zones 3-5 showing critical deviations above 28%.",
-    "failure_mode": "Servo motor overload due to mechanical resistance or obstruction",
+    "root_cause_summary": "The servo load is significantly deviating from the predicted values, especially in zones 3-5. This indicates a potential issue with the servo system, likely due to mechanical resistance or misalignment in the tool insertion and free movement phases.",
+    "failure_mode": "Servo system overload due to mechanical resistance",
     "severity": "HIGH",
-    "confidence": "92%",
+    "confidence": "85%",
     "visual_evidence": [
-      "Actual ServoLoad (blue) consistently higher than predicted (green) in zones 3-5",
-      "Zone 4 (tool insertion) shows highest deviation at 39%",
-      "Anomalous behavior (red line) detected in multiple zones",
-      "Spike in ServoLoad around AbsPos 50-60 indicating potential obstruction",
-      "Consistent deviation pattern suggests systemic issue rather than isolated event"
+      "Actual servo load (blue) consistently higher than predicted (green) in zones 3-5",
+      "Zone-wise % deviation exceeds 25% threshold for zones 3, 4, and 5",
+      "Highest deviation (39%) observed during tool insertion (zone 4)",
+      "Anomalous behavior (red line) detected in higher load regions",
+      "Significant load fluctuations during free movement in zone 5"
     ],
     "immediate_actions": [
-      "Stop machine operation immediately",
-      "Inspect tool path for obstructions or debris",
-      "Check servo motor and drive system for signs of wear or damage",
-      "Verify lubrication levels in all moving components",
-      "Conduct manual movement test to identify points of resistance"
+      "Stop machine operation",
+      "Inspect tool holder and spindle for signs of wear or damage",
+      "Check and clean linear guideways and ball screws",
+      "Verify servo motor and drive parameters",
+      "Perform manual axis movement test to identify areas of resistance"
     ],
     "preventive_maintenance": [
-      "Weekly inspection of servo system components",
-      "Monthly lubrication of all moving parts",
-      "Quarterly alignment check of machine axes",
-      "Bi-annual replacement of worn mechanical components",
-      "Annual calibration of servo motors and drives"
+      "Weekly lubrication of linear guideways and ball screws",
+      "Monthly inspection of tool holder and spindle assembly",
+      "Quarterly servo system calibration and parameter verification",
+      "Semi-annual replacement of servo motor bearings"
     ],
     "estimated_downtime_hours": 8,
     "spare_parts_required": [
-      "Servo motor",
-      "Drive unit",
+      "Servo motor bearings",
+      "Linear guideway blocks",
       "Ball screw assembly",
-      "Linear guides",
-      "Coupling"
+      "Tool holder springs"
     ],
     "safety_precautions": [
-      "Lock out/Tag out before inspection",
-      "Wear appropriate PPE including safety glasses and gloves",
-      "Ensure proper ventilation when inspecting internal components",
-      "Use proper lifting techniques when handling heavy parts"
+      "Lock out/tag out power before inspection",
+      "Use proper PPE including safety glasses and gloves",
+      "Ensure machine is in a safe position before maintenance",
+      "Follow confined space procedures if accessing enclosed areas"
     ],
     "kb_source": "none"
   }

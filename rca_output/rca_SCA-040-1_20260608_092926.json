@@ -6,44 +6,39 @@
   "alarm_ts": "2026-06-08T09:29:26",
   "alarm_count": 1,
   "rca": {
-    "root_cause_summary": "The servo current data shows significant fluctuations and anomalies across all three paths, particularly in ServoCurrent_2_path1. This pattern suggests a potential issue with the servo motor control system, likely due to mechanical resistance or electrical instability in the drive.",
-    "failure_mode": "Servo motor control instability",
+    "root_cause_summary": "The servo current data shows significant fluctuations and anomalies, particularly in ServoCurrent_2_path1. This pattern suggests a potential issue with the servo motor or its control system, likely due to mechanical wear or electrical instability.",
+    "failure_mode": "Servo motor instability",
     "severity": "HIGH",
     "confidence": "85%",
     "visual_evidence": [
-      "Extreme spikes in ServoCurrent_0_path1, reaching above 0.75",
-      "Highly variable current draw in ServoCurrent_1_path1, ranging from 30 to 80",
-      "Numerous anomalies detected in ServoCurrent_2_path1, with values frequently exceeding normal range",
-      "Cyclical patterns visible in all three servo current paths, indicating potential recurring issues",
-      "Sudden drops to negative current values in ServoCurrent_2_path1, suggesting potential backdriving or regeneration events"
+      "ServoCurrent_2_path1 shows multiple red anomaly points",
+      "ServoCurrent_2_path1 has high variability and frequent spikes",
+      "ServoCurrent_1_path1 shows consistent but fluctuating values",
+      "ServoCurrent_0_path1 remains relatively stable with one major spike"
     ],
     "immediate_actions": [
-      "Perform emergency stop and lockout/tagout procedures",
-      "Inspect servo motor and drive connections",
-      "Check for mechanical obstructions or axis misalignment",
-      "Verify servo amplifier settings and tuning parameters",
-      "Run diagnostics on the servo control system"
+      "Perform emergency stop of the affected axis",
+      "Inspect servo motor and drive for physical damage",
+      "Check electrical connections and wiring",
+      "Run diagnostics on servo control system"
     ],
     "preventive_maintenance": [
-      "Weekly visual inspection of servo motors and drives",
-      "Monthly check of servo system cooling and ventilation",
-      "Quarterly servo motor bearing lubrication",
-      "Semi-annual review and adjustment of servo tuning parameters",
-      "Annual comprehensive servo system performance test"
+      "Monthly servo motor alignment check",
+      "Quarterly lubrication of servo components",
+      "Bi-annual replacement of servo drive filters",
+      "Annual full servo system calibration"
     ],
     "estimated_downtime_hours": 8,
     "spare_parts_required": [
       "Servo motor",
       "Servo drive",
       "Encoder",
-      "Power cable",
-      "Feedback cable"
+      "Power cable set"
     ],
     "safety_precautions": [
-      "Ensure proper lockout/tagout before servicing",
-      "Use appropriate PPE including insulated gloves",
-      "Verify absence of stored energy before working on system",
-      "Follow confined space procedures if applicable",
+      "Lock out/Tag out before servicing",
+      "Wear appropriate PPE including insulated gloves",
+      "Ensure proper grounding before handling electronic components",
       "Use proper lifting techniques when handling heavy components"
     ],
     "kb_source": "none"

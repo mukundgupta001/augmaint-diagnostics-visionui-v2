@@ -12,38 +12,34 @@
     "confidence": "95%",
     "visual_evidence": [
       "Sudden spike in actual mean load to ~140%",
-      "Immediate drop to near-zero load after spike",
-      "Consistent anomaly detection (red dots) after the spike",
-      "Percentage difference reaching 100% and maintaining",
-      "Normal operation pattern before the sudden event"
+      "Immediate drop in load to near-zero after spike",
+      "Consistent anomaly detection (red dots) after the spike event",
+      "Percentage difference reaching 100% and remaining constant",
+      "Normal operation with minor fluctuations before the spike event"
     ],
     "immediate_actions": [
       "Immediately stop machine operation",
       "Inspect axis 0 for physical obstructions or damage",
       "Check servo motor and drive for electrical issues",
-      "Verify integrity of mechanical components (ballscrew, bearings, etc.)",
-      "Review recent machining programs for potential errors"
+      "Examine mechanical components (bearings, ball screws, guides) for failure"
     ],
     "preventive_maintenance": [
-      "Weekly visual inspection of axis components",
-      "Monthly lubrication of moving parts",
-      "Quarterly servo system calibration",
-      "Bi-annual replacement of worn mechanical components",
-      "Annual full system overhaul"
+      "Weekly inspection of axis components (bearings, ball screws, guides)",
+      "Monthly servo motor and drive diagnostic tests",
+      "Quarterly lubrication of moving parts",
+      "Bi-annual alignment and calibration check"
     ],
     "estimated_downtime_hours": 24,
     "spare_parts_required": [
       "Servo motor",
       "Ball screw assembly",
       "Linear guides",
-      "Coupling",
       "Bearings"
     ],
     "safety_precautions": [
-      "Lock out/Tag out before inspection",
-      "Use proper PPE including safety glasses and gloves",
-      "Ensure machine is fully powered down before servicing",
-      "Use proper lifting equipment if replacing heavy components"
+      "Lock out/tag out before inspection",
+      "Use proper personal protective equipment",
+      "Ensure all stored energy is dissipated before servicing"
     ],
     "kb_source": "none"
   }

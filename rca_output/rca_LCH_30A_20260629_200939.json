@@ -6,44 +6,42 @@
   "alarm_ts": "2026-06-29T20:09:39",
   "alarm_count": 12,
   "rca": {
-    "root_cause_summary": "The servo load on LCH_30A is significantly deviating from predicted values, especially during tool insertion and free movement phases. This indicates a potential issue with the servo system, likely due to mechanical resistance or control system malfunction.",
-    "failure_mode": "Servo System Overload",
+    "root_cause_summary": "The ServoLoad vs AbsPos graph for LCH_30A shows significant deviations from predicted behavior, particularly in zones 4 and 5. The actual ServoLoad is much higher than predicted during tool insertion and free movement, indicating a likely mechanical issue such as increased friction or misalignment in the machine's motion system.",
+    "failure_mode": "Excessive servo load due to mechanical resistance",
     "severity": "HIGH",
     "confidence": "92%",
     "visual_evidence": [
-      "Actual ServoLoad (blue) consistently higher than Predicted ServoLoad (green) in zones 4 and 5",
-      "Zone 4 (tool insertion) shows 41.3% deviation, far exceeding the 25% threshold",
-      "Zone 5 (free movement) exhibits 37.9% deviation, also above the threshold",
-      "Anomalous behavior (red) detected in the latter part of the operation cycle",
-      "Significant scatter in actual ServoLoad data points, indicating instability"
+      "Actual ServoLoad (blue) significantly exceeds Predicted ServoLoad (green) in zones 4 and 5",
+      "Zone 4 (tool insertion) shows 41.3% deviation, far above the 25% threshold",
+      "Zone 5 (free movement) exhibits 37.9% deviation, also exceeding the threshold",
+      "Anomalous behavior (red) is clearly visible in the latter part of the motion cycle",
+      "The deviation trend increases progressively across motion zones"
     ],
     "immediate_actions": [
-      "Perform emergency stop and lockout/tagout procedures",
-      "Inspect servo motors and drives for signs of overheating or damage",
-      "Check for mechanical obstructions in the tool change arm path",
-      "Verify servo system parameters and PID settings",
-      "Conduct diagnostic tests on the servo control system"
+      "Stop machine operation immediately",
+      "Inspect tool holder and spindle for signs of wear or damage",
+      "Check and clean linear guideways and ball screws",
+      "Verify proper lubrication of all moving components",
+      "Conduct manual movement test to isolate areas of high resistance"
     ],
     "preventive_maintenance": [
-      "Weekly: Lubricate all moving parts in the tool change mechanism",
-      "Monthly: Check and adjust servo motor alignment",
-      "Quarterly: Perform full calibration of the servo system",
-      "Bi-annually: Replace servo motor bearings",
-      "Annually: Conduct comprehensive servo system overhaul"
+      "Weekly inspection of tool holder and spindle (WEEKLY)",
+      "Monthly lubrication of linear guideways and ball screws (MONTHLY)",
+      "Quarterly alignment check of motion system components (QUARTERLY)",
+      "Semi-annual replacement of worn seals and bearings (SEMI-ANNUAL)"
     ],
     "estimated_downtime_hours": 8,
     "spare_parts_required": [
-      "Servo motor",
-      "Servo drive unit",
-      "Encoder",
-      "Lubricating grease",
-      "Bearing kit"
+      "Linear guideway bearings",
+      "Ball screw assembly",
+      "Spindle bearings",
+      "Lubrication pump"
     ],
     "safety_precautions": [
-      "Ensure proper lockout/tagout before servicing",
-      "Use appropriate PPE including safety glasses and gloves",
-      "Be cautious of stored energy in the servo system",
-      "Follow electrical safety procedures when working on servo drives"
+      "Lock out/tag out machine before inspection",
+      "Use proper personal protective equipment (PPE)",
+      "Ensure area is clear of personnel during testing",
+      "Follow confined space procedures if accessing enclosed areas"
     ],
     "kb_source": "none"
   }
