@@ -1,0 +1,73 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# SHM — What the technician should do when this alarm fires
+# Plain language, step-by-step. Handed to the man at the line.
+# ─────────────────────────────────────────────────────────────────────────────
+
+usecase_id: SHM
+
+when_alarm_fires:
+  - step: 1
+    action: "Open the GOT screen and look at the servo current for the spindle axis."
+    tool: "GOT panel"
+    time_minutes: 2
+    what_it_means: "If the current is normal but the load is high, the problem is mechanical friction inside the spindle."
+
+  - step: 2
+    action: "Compare the current values against the baseline saved when the machine was commissioned."
+    tool: "GOT baseline screen"
+    time_minutes: 3
+    what_it_means: "Any axis more than 10% above its baseline is showing wear."
+
+  - step: 3
+    action: "Check the spindle air curtain pressure."
+    tool: "Pressure gauge near spindle"
+    time_minutes: 2
+    what_it_means: "If air pressure is low, coolant can get into the bearings and cause wear."
+
+  - step: 4
+    action: "Check the spindle lubrication level."
+    tool: "Lube tank level indicator"
+    time_minutes: 1
+    what_it_means: "If the grease is low or empty, the bearings have been running dry."
+
+  - step: 5
+    action: "Stop the machine and lock out / tag out the power."
+    tool: "LOTO kit"
+    time_minutes: 5
+    safety: "Follow the LOTO procedure. Wear gloves and safety glasses."
+
+  - step: 6
+    action: "Rotate the spindle slowly by hand and feel for roughness or tight spots."
+    tool: "Gloves"
+    time_minutes: 5
+    what_it_means: "Roughness means bearing wear. A tight spot means contamination or bearing damage."
+
+  - step: 7
+    action: "Open the bearing cover and look at the grease."
+    tool: "Visual inspection"
+    time_minutes: 10
+    what_it_means: "Metal particles mean the bearing is breaking down. Dark or burnt grease means overheating."
+
+  - step: 8
+    action: "Measure spindle runout with a dial indicator."
+    tool: "Dial indicator with magnetic base"
+    time_minutes: 15
+    acceptable_range: "Below 0.005 mm"
+    what_it_means: "High runout means the shaft is bent or the bearings have shifted."
+
+decision_after_inspection:
+  - finding: "Bearings feel rough when rotated by hand"
+    action: "Replace the front and rear bearing set"
+    downtime_hours: 4
+  - finding: "Metal particles in the grease"
+    action: "Replace bearings and flush the lubrication system"
+    downtime_hours: 5
+  - finding: "Runout above 0.005 mm"
+    action: "Full spindle rebuild or replacement"
+    downtime_hours: 7
+  - finding: "Bearings smooth but grease was empty"
+    action: "Refill lubrication, clean the filter, monitor for 24 hours"
+    downtime_hours: 0.5
+  - finding: "Bearings smooth and grease OK"
+    action: "Check the tool holder taper for scoring and check drawbar pull force"
+    downtime_hours: 1

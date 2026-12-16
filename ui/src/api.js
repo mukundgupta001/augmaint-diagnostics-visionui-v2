@@ -1,0 +1,80 @@
+// Thin client for /api/v2. In the Augmaint shell, `params.getToken()` provides the Cognito id_token (P2);
+// locally the user id goes in X-User-Id.
+let _base = "";
+let _user = "local-user";
+let _getToken = null;
+// Approval is at user role level. Locally everyone has the approved role (server: roles.local_default);
+// ?role=diagnostics_viewer in the URL tests the other role. In the Augmaint shell the role comes from RBAC (P2).
+let _role = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("role") || "" : "";
+let _me = null;
+export const getMe = async () => (_me ||= await req("GET", "/me").catch(() => ({ permissions: {} })));
+
+export function configureApi({ baseUrl = "", user, getToken, role } = {}) {
+  _base = baseUrl;
+  if (user) _user = user;
+  if (role != null) _role = role;
+  if (getToken) _getToken = getToken;
+}
+
+async function req(method, path, body) {
+  const headers = { "Content-Type": "application/json", "X-User-Id": _user };
+  if (_role) headers["X-User-Role"] = _role;
+  if (_getToken) headers.Authorization = `Bearer ${await _getToken()}`;
+  const r = await fetch(`${_base}/api/v2${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
+  return data;
+}
+
+// Reuse the newest open chat (keeps the 3-chat limit free); start one only if none is open.
+export async function currentChat(context) {
+  if (window.__augChatSid) return window.__augChatSid;
+  const s = await req("GET", "/chat/sessions");
+  const id = s.sessions[0]?.id || (await req("POST", "/chat/sessions", { context })).id;
+  window.__augChatSid = id;
+  return id;
+}
+
+// Open the chat from anywhere (RCA panel buttons); Chat.jsx listens. detail: { ask?: string }
+export const openChat = (detail = {}) => window.dispatchEvent(new CustomEvent("aug-chat", { detail }));
+
+export const api = {
+  filters: (shopId) => req("GET", `/filters${shopId != null ? `?shop_id=${shopId}` : ""}`),
+  machines: (f) => req("POST", "/selfanalysis/machines", f),
+  alarms: (f) => req("POST", "/selfanalysis/alarms", f),
+  rca: (inferenceid, force = false) => req("POST", "/rca", { inferenceid, force }),
+  job: (id) => req("GET", `/jobs/${id}`),
+  report: (inferenceids, title, diagnose_missing = false) => req("POST", "/report", { inferenceids, title, diagnose_missing }),
+  parameters: (eq, caseId) => req("GET", `/parameters/${encodeURIComponent(eq)}${caseId ? `?case_id=${caseId}` : ""}`),
+  customTrend: (eq, body) => req("POST", `/parameters/${encodeURIComponent(eq)}/custom-trend`, body),
+  explore: (eq, body) => req("POST", `/parameters/${encodeURIComponent(eq)}/explore`, body),
+  cycles: (eq, body) => req("POST", `/parameters/${encodeURIComponent(eq)}/cycles`, body),
+  trend: (eq, body) => req("POST", `/parameters/${encodeURIComponent(eq)}/trend`, body),
+  lifecycle: (eq, caseId) => req("GET", `/lifecycle/${encodeURIComponent(eq)}${caseId ? `?case_id=${caseId}` : ""}`),
+  thresholds: (eq, element) => req("GET", `/thresholds/${encodeURIComponent(eq)}${element ? `?element=${encodeURIComponent(element)}` : ""}`),
+  thresholdChange: (body) => req("POST", "/threshold-change-request", body),
+  chatConfig: () => req("GET", "/chat/config"),
+  chatSessions: () => req("GET", "/chat/sessions"),
+  chatNew: (context) => req("POST", "/chat/sessions", { context }),
+  chatGet: (id) => req("GET", `/chat/sessions/${id}`),
+  chatDelete: (id) => req("DELETE", `/chat/sessions/${id}`),
+  chatSend: (id, text, context) => req("POST", `/chat/sessions/${id}/messages`, { text, context }),
+  me: () => getMe(),
+  usage: (days = 1, mine = true) => req("GET", `/usage?days=${days}&mine=${mine}`),
+  deepRequest: (body) => req("POST", "/deep-analysis-request", body),
+  approvals: (status) => req("GET", `/approvals${status ? `?status=${status}` : ""}`),
+  approval: (id) => req("GET", `/approvals/${id}`),
+  decide: (id, approve, note = "") => req("POST", `/approvals/${id}/decision`, { approve, note }),
+  chartUrl: (caseId) => `${_base}/api/v2/rca/${caseId}/chart`,
+};
+
+export async function pollJob(id, onTick, everyMs = 3000, maxMs = 300000) {
+  const t0 = Date.now();
+  for (;;) {
+    const j = await api.job(id);
+    onTick && onTick(j);
+    if (j.status === "done" || j.status === "failed") return j;
+    if (Date.now() - t0 > maxMs) throw new Error("timed out");
+    await new Promise((r) => setTimeout(r, everyMs));
+  }
+}

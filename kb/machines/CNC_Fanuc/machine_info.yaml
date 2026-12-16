@@ -1,0 +1,31 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Machine-type context: CNC machining center with Fanuc controller
+# ─────────────────────────────────────────────────────────────────────────────
+
+machine_type: CNC_Fanuc
+description: "CNC machining center with a Fanuc controller"
+
+data_source: "MTLINKi Server captures around 300 signals at machine-cycle frequency"
+controller_type: "Fanuc (various series)"
+typical_alarm_types:
+  - "ANALYTICAL (ML-based, e.g. SHM/AHM/AGM)"
+  - "CLM (component lifecycle)"
+  - "THRESHOLD (parameter limit)"
+  - "CONTROLLER (Fanuc native alarm)"
+
+subsystems:
+  - name: Spindle
+    what_it_does: "Holds and spins the cutting tool at high speed"
+    common_issues: ["Bearing wear", "Lubrication failure", "Overheating"]
+  - name: Servo axes
+    what_it_does: "Moves the table and tool along the X, Y and Z directions"
+    common_issues: ["Ball screw wear", "Guide rail contamination", "Encoder faults"]
+  - name: ATC (Auto Tool Changer)
+    what_it_does: "Automatically swaps cutting tools"
+    common_issues: ["Gearbox wear", "Gripper spring fatigue", "Alignment drift"]
+  - name: Coolant system
+    what_it_does: "Keeps the cutting area and spindle cool during operation"
+    common_issues: ["Filter clogging", "Pump failure", "Level drop"]
+  - name: Lubrication system
+    what_it_does: "Delivers grease/oil to bearings and guides"
+    common_issues: ["Blocked line", "Empty tank", "Clogged filter"]

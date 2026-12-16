@@ -141,6 +141,23 @@ def load_records(rca_dir) -> list[dict]:
             d = _to_date(raw.get("alarm_ts"))
 
         png = fp[:-5] + ".png"
+
+        # ── Schema compatibility ─────────────────────────────────────────────
+        # v3 (new) fields use plain-language names; v2 (old) files use the
+        # original names. We read new first, fall back to old, so BOTH render.
+        def pick(*keys, default=None):
+            for k in keys:
+                v = rca.get(k)
+                if v not in (None, "", [], {}):
+                    return v
+            return default
+
+        # what_to_do_now is a list of dicts in v3; immediate_actions was a
+        # list of strings in v2. _steps_to_list normalises both to strings
+        # while _steps keeps the structured form for the technician report.
+        raw_steps = pick("what_to_do_now", "immediate_actions", default=[])
+        raw_pm    = pick("preventive_maintenance", default=[])
+
         records.append({
             "file":        fp,
             "image":       png if os.path.exists(png) else None,
@@ -156,16 +173,126 @@ def load_records(rca_dir) -> list[dict]:
             "confidence":  rca.get("confidence") or "—",
             "conf_pct":    _conf_pct(rca.get("confidence")),
             "downtime":    rca.get("estimated_downtime_hours"),
-            "failure_mode": rca.get("failure_mode", "—"),
-            "summary":     rca.get("root_cause_summary", ""),
+            "failure_mode": pick("failure_mode", default="—"),
+
+            # ── Multi-audience plain-language fields (v3) ──
+            "management_summary": pick("for_management_summary", default=""),
+            "priority_score":     rca.get("priority_score"),
+            "what_happened":      pick("what_happened", default=""),
+            "why_alarm":          pick("why_alarm_raised", default=""),
+            # summary = the main "what went wrong" line (new) or old summary
+            "summary":            pick("what_went_wrong", "root_cause_summary", "identified_root_cause", default=""),
+            "chart_explanation":  pick("chart_explanation", default=""),
+            "risk":               pick("what_happens_if_not_fixed", "risk_if_unaddressed", default=""),
+            "how_detected":       pick("how_model_detected", default=""),
+            "cross_alarm_note":   pick("cross_alarm_note", default=""),
+            "correlated_alarms":  rca.get("correlated_alarms", []),
+            "standards":          rca.get("standards_referenced", []),
+            "model_algorithm":    rca.get("model_algorithm", ""),
+            "usecase":            pick("usecase", default=""),
+
+            # Lists for display
             "visual":      _as_list(rca.get("visual_evidence")),
-            "actions":     _as_list(rca.get("immediate_actions")),
-            "preventive":  _as_list(rca.get("preventive_maintenance")),
-            "spares":      _as_list(rca.get("spare_parts_required")),
-            "safety":      _as_list(rca.get("safety_precautions")),
+            "actions":     _steps_to_list(raw_steps),      # flat strings for display
+            "steps":       _steps_struct(raw_steps),       # structured for technician table
+            "preventive":  _pm_to_list(raw_pm),            # flat strings for display
+            "preventive_struct": _pm_struct(raw_pm),       # structured for table
+            "safety":      _as_list(pick("safety_reminders", "safety_precautions", default=[])),
             "kb_source":   rca.get("kb_source", "none"),
+
+            # ── Grounded RCA (rca/ LangGraph) fields; empty for older files ──
+            "badge":              raw.get("badge") or (rca.get("confidence") if rca.get("confidence") in _BADGES else None),
+            "kb_status":          rca.get("kb_status", ""),
+            "likely_cause":       rca.get("likely_cause") or {},
+            "alternative_causes": rca.get("alternative_causes") or [],
+            "urgency_reasons":    rca.get("urgency_reasons") or [],
         })
     return records
+
+
+_BADGES = {"KB-BACKED", "CHART ONLY", "NO EVIDENCE", "NEEDS REVIEW", "FACTS ONLY"}
+
+
+def _evidence_label(r) -> str:
+    """Grounding badge for new cards, AI confidence for old ones."""
+    if r.get("badge"):
+        return f"Evidence: {r['badge']}"
+    return f"{r.get('confidence', '—')} confidence"
+
+
+def _downtime_label(r) -> str:
+    d = r.get("downtime")
+    return f"est. {d:g} h downtime" if isinstance(d, (int, float)) and d > 0 else "downtime not estimated"
+
+
+_CAT_NAME = {"CONTROLLER": "Controller", "THRESHOLD": "Threshold", "CLM": "Life-cycle",
+             "ANALYTICAL": "Other analytics", "DOWNTIME": "Downtime"}
+
+
+def _corr_summary(corr, limit: int = 10) -> list[str]:
+    """Group the other alarms by type and name: 'Controller: EMERGENCY STOP (x4)'."""
+    groups: dict = {}
+    for a in corr or []:
+        if not isinstance(a, dict):
+            continue
+        name = str(a.get("display") or a.get("name") or "").strip()
+        if not name or name.lower() == "none":
+            continue
+        key = (str(a.get("category") or "").upper(), name)
+        n = a.get("count")
+        groups[key] = groups.get(key, 0) + (int(n) if str(n).isdigit() else 1)
+    items = sorted(groups.items(), key=lambda kv: -kv[1])
+    out = [f"{_CAT_NAME.get(c, c.title() or 'Alarm')}: {nm}" + (f" (x{n})" if n > 1 else "") for (c, nm), n in items[:limit]]
+    if len(items) > limit:
+        out.append(f"... and {len(items) - limit} more alarm types")
+    return out
+
+
+# ── Step / PM normalisation helpers (handle v2 strings and v3 dicts) ──────────
+def _steps_struct(raw) -> list[dict]:
+    """Return a list of {step, action, tool, time_minutes} dicts."""
+    out = []
+    if not isinstance(raw, list):
+        return out
+    for i, item in enumerate(raw, 1):
+        if isinstance(item, dict):
+            out.append({
+                "step": item.get("step", i),
+                "action": str(item.get("action", "")).strip(),
+                "tool": str(item.get("tool", "") or "").strip(),
+                "time_minutes": item.get("time_minutes", ""),
+            })
+        elif str(item).strip():
+            out.append({"step": i, "action": str(item).strip(), "tool": "", "time_minutes": ""})
+    return out
+
+
+def _steps_to_list(raw) -> list[str]:
+    """Flatten steps to plain strings for simple bullet display."""
+    return [s["action"] for s in _steps_struct(raw) if s["action"]]
+
+
+def _pm_struct(raw) -> list[dict]:
+    """Return a list of {task, frequency} dicts (handles v2 strings + v3 dicts)."""
+    out = []
+    if not isinstance(raw, list):
+        return out
+    for item in raw:
+        if isinstance(item, dict):
+            task = str(item.get("task", "")).strip()
+            freq = str(item.get("frequency", "") or "").strip()
+            if task:
+                out.append({"task": task, "frequency": freq})
+        elif str(item).strip():
+            out.append({"task": str(item).strip(), "frequency": ""})
+    return out
+
+
+def _pm_to_list(raw) -> list[str]:
+    out = []
+    for p in _pm_struct(raw):
+        out.append(f"{p['task']} ({p['frequency']})" if p["frequency"] else p["task"])
+    return out
 
 
 def available_date_range(rca_dir):
@@ -326,6 +453,14 @@ def filter_records_debug(rca_dir, start: date, end: date, plant: Optional[str] =
 # ─────────────────────────────────────────────────────────────────────────────
 # Aggregation
 # ─────────────────────────────────────────────────────────────────────────────
+def _kpi_evidence(agg) -> tuple:
+    """Last KPI tile: share of evidence-backed cards (grounded RCA) or old average AI confidence."""
+    b = agg.get("badges") or {}
+    if b:
+        return "KB-backed cards", f"{b.get('KB-BACKED', 0)} of {agg['total']}"
+    return "Avg AI confidence", (f"{agg['avg_conf']:.0f}%" if agg.get("avg_conf") is not None else "—")
+
+
 def aggregate(records) -> dict:
     by_machine: dict[str, int] = {}
     downtime_machine: dict[str, float] = {}
@@ -333,6 +468,7 @@ def aggregate(records) -> dict:
     by_alarm: dict[str, int] = {}
     total_downtime = 0.0
     confs: list[float] = []
+    badges: dict[str, int] = {}
 
     for r in records:
         by_machine[r["machine"]]   = by_machine.get(r["machine"], 0) + 1
@@ -344,21 +480,132 @@ def aggregate(records) -> dict:
                 downtime_machine.get(r["machine"], 0.0) + float(r["downtime"])
         if r["conf_pct"] is not None:
             confs.append(r["conf_pct"])
+        if r.get("badge"):
+            badges[r["badge"]] = badges.get(r["badge"], 0) + 1
 
     crit_high = by_severity.get("CRITICAL", 0) + by_severity.get("HIGH", 0)
+
+    # ── Executive intelligence: priority ranking, recurring issues, trends ──
+    priority_ranking = _rank_priorities(records)
+    recurring = _recurring_issues(records)
+    escalating = _escalating_machines(records)
+
     return {
         "total":            len(records),
         "machines":         len(by_machine),
         "total_downtime":   total_downtime,
         "crit_high":        crit_high,
         "avg_conf":         round(sum(confs) / len(confs), 1) if confs else None,
+        "badges":           badges,
         "by_machine":       dict(sorted(by_machine.items(),
                                         key=lambda x: x[1], reverse=True)),
         "downtime_machine": dict(sorted(downtime_machine.items(),
                                         key=lambda x: x[1], reverse=True)),
         "by_severity":      by_severity,
         "by_alarm":         by_alarm,
+        "priority_ranking": priority_ranking,
+        "recurring_issues": recurring,
+        "escalating_machines": escalating,
     }
+
+
+_SEVERITY_WEIGHT = {"CRITICAL": 4, "HIGH": 3, "MEDIUM": 2, "LOW": 1, "UNKNOWN": 1}
+
+
+def sort_by_criticality(records) -> list:
+    """Most critical first: severity (CRITICAL > HIGH > MEDIUM > LOW), then priority score,
+    then newest date. Used for the incident sections of the reports."""
+    def key(r):
+        try:
+            prio = float(r.get("priority_score") or 0)
+        except (TypeError, ValueError):
+            prio = 0.0
+        d = r.get("date")
+        return (-_SEVERITY_WEIGHT.get(str(r.get("severity") or "").upper(), 0), -prio,
+                -(d.toordinal() if d else 0))
+    return sorted(records, key=key)
+
+
+def _rank_priorities(records) -> list[dict]:
+    """
+    Rank incidents for the management summary. Score combines the AI's own
+    priority_score (if present), severity weight, alarm frequency and downtime.
+    Returns the top few, each with a plain-language one-liner.
+    """
+    scored = []
+    for r in records:
+        sev_w = _SEVERITY_WEIGHT.get(r.get("severity", "UNKNOWN"), 1)
+        ai_prio = r.get("priority_score")
+        ai_prio = float(ai_prio) if isinstance(ai_prio, (int, float)) else sev_w * 2
+        cnt = r.get("alarm_count") or 0
+        dt = r.get("downtime") if isinstance(r.get("downtime"), (int, float)) else 0
+        score = ai_prio * 2 + sev_w * 2 + min(cnt, 20) * 0.2 + min(dt, 24) * 0.3
+        scored.append((score, r))
+    scored.sort(key=lambda x: x[0], reverse=True)
+
+    out = []
+    for score, r in scored[:5]:
+        summary = r.get("management_summary") or r.get("summary") or ""
+        out.append({
+            "machine": r["machine"],
+            "date": r["date_str"],
+            "severity": r["severity"],
+            "usecase": r.get("usecase") or r.get("alarm"),
+            "score": round(score, 1),
+            "summary": summary,
+            "downtime": r.get("downtime"),
+        })
+    return out
+
+
+def _recurring_issues(records, min_repeats: int = 3) -> list[dict]:
+    """Flag machine+usecase pairs that appear repeatedly across the range."""
+    groups: dict[tuple, list] = {}
+    for r in records:
+        key = (r["machine"], r.get("usecase") or r.get("alarm"))
+        groups.setdefault(key, []).append(r)
+    out = []
+    for (machine, usecase), items in groups.items():
+        if len(items) >= min_repeats:
+            dates = sorted([i["date"] for i in items if i["date"]])
+            out.append({
+                "machine": machine,
+                "usecase": usecase,
+                "count": len(items),
+                "first_seen": dates[0].isoformat() if dates else "—",
+                "last_seen": dates[-1].isoformat() if dates else "—",
+            })
+    out.sort(key=lambda x: x["count"], reverse=True)
+    return out
+
+
+def _escalating_machines(records) -> list[dict]:
+    """
+    Compare first half vs second half of the date range per machine to spot
+    machines whose alarm frequency is increasing.
+    """
+    dated = [r for r in records if r["date"]]
+    if len(dated) < 4:
+        return []
+    dates = sorted({r["date"] for r in dated})
+    mid = dates[len(dates) // 2]
+
+    first: dict[str, int] = {}
+    second: dict[str, int] = {}
+    for r in dated:
+        if r["date"] < mid:
+            first[r["machine"]] = first.get(r["machine"], 0) + 1
+        else:
+            second[r["machine"]] = second.get(r["machine"], 0) + 1
+
+    out = []
+    for machine in set(list(first) + list(second)):
+        p, n = first.get(machine, 0), second.get(machine, 0)
+        if n > p and n >= 2:
+            out.append({"machine": machine, "prior_count": p, "recent_count": n,
+                        "trend": "increasing"})
+    out.sort(key=lambda x: x["recent_count"] - x["prior_count"], reverse=True)
+    return out
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -423,9 +670,9 @@ def chart_severity_donut(agg) -> Optional[str]:
 
 
 def chart_downtime(agg) -> Optional[str]:
-    data = agg["downtime_machine"]
+    data = {k: v for k, v in agg["downtime_machine"].items() if v and v > 0}
     if not data:
-        return None
+        return None   # nothing estimated: no empty "0h" chart
     machines = list(data.keys())
     vals     = list(data.values())
     fig, ax = plt.subplots(figsize=(6.4, 3.0))
@@ -515,7 +762,193 @@ def _incident_image_datauri(path) -> Optional[str]:
         return None
 
 
+def _steps_table_html(steps: list) -> str:
+    """Render the structured 'what to do now' steps as a table."""
+    if not steps:
+        return "<p class='muted'>No specific steps recorded - inspect the machine.</p>"
+    rows = ""
+    for s in steps:
+        tm = f"{s['time_minutes']} min" if s.get("time_minutes") not in ("", None) else "-"
+        tool = _esc(s.get("tool") or "-")
+        rows += (f"<tr><td class='step-n'>{_esc(s.get('step',''))}</td>"
+                 f"<td>{_esc(s.get('action',''))}</td>"
+                 f"<td>{tool}</td><td>{_esc(tm)}</td></tr>")
+    return (
+        "<table class='steps-table'><thead><tr>"
+        "<th>#</th><th>What to do</th><th>Tool</th><th>Time</th>"
+        "</tr></thead><tbody>" + rows + "</tbody></table>"
+    )
+
+
+def _pm_table_html(pm: list) -> str:
+    if not pm:
+        return "<p class='muted'>No preventive tasks recorded.</p>"
+    rows = ""
+    for p in pm:
+        rows += f"<tr><td>{_esc(p.get('task',''))}</td><td>{_esc(p.get('frequency') or '-')}</td></tr>"
+    return ("<table class='steps-table'><thead><tr><th>Task</th><th>How often</th>"
+            "</tr></thead><tbody>" + rows + "</tbody></table>")
+
+
+def _build_exec_summary_html(agg: dict) -> str:
+    """Management-facing summary: top priorities, recurring issues, escalations."""
+    prio = agg.get("priority_ranking", [])
+    recurring = agg.get("recurring_issues", [])
+    escalating = agg.get("escalating_machines", [])
+    if not (prio or recurring or escalating):
+        return ""
+
+    parts = ["<div class='sec-title'>Executive summary</div>",
+             "<div class='exec-box'>"]
+
+    if prio:
+        parts.append("<div class='exec-sub'>Top priorities</div>")
+        parts.append("<table class='steps-table'><thead><tr>"
+                     "<th>#</th><th>Machine</th><th>Issue</th><th>Severity</th><th>Date</th>"
+                     "</tr></thead><tbody>")
+        for idx, p in enumerate(prio, 1):
+            parts.append(
+                f"<tr><td class='step-n'>{idx}</td><td><b>{_esc(p['machine'])}</b></td>"
+                f"<td>{_esc(p.get('summary') or p.get('usecase') or '-')}</td>"
+                f"<td>{_sev_chip(p['severity'])}</td><td>{_esc(p['date'])}</td></tr>"
+            )
+        parts.append("</tbody></table>")
+
+    if recurring:
+        parts.append("<div class='exec-sub'>Recurring issues (same machine + problem repeating)</div><ul class='lst'>")
+        for rc in recurring:
+            parts.append(
+                f"<li><b>{_esc(rc['machine'])}</b> - {_esc(rc['usecase'])}: "
+                f"seen {rc['count']} times ({_esc(rc['first_seen'])} to {_esc(rc['last_seen'])})</li>"
+            )
+        parts.append("</ul>")
+
+    if escalating:
+        parts.append("<div class='exec-sub'>Machines getting worse over this period</div><ul class='lst'>")
+        for e in escalating:
+            parts.append(
+                f"<li><b>{_esc(e['machine'])}</b>: alarms rose from {e['prior_count']} "
+                f"to {e['recent_count']} - trend {_esc(e['trend'])}</li>"
+            )
+        parts.append("</ul>")
+
+    parts.append("</div>")
+    return "\n".join(parts)
+
+
+def _likely_html(r: dict) -> str:
+    lc = r.get("likely_cause") or {}
+    if not lc.get("cause"):
+        return ""
+    alts = "".join(f"<li>{_esc(a.get('cause',''))}"
+                   + (f" <span class='muted'>- check: {_esc(a.get('how_to_verify'))}</span>" if a.get("how_to_verify") else "")
+                   + "</li>" for a in r.get("alternative_causes") or [])
+    urg = "".join(f"<li>{_esc(x)}</li>" for x in r.get("urgency_reasons") or [])
+    draft = (" <span class='chip' style='background:#fef3c7;color:#92400e'>Draft KB</span>"
+             if r.get("kb_status") == "draft" else "")
+    return (
+        "<div class='likely-box' style='background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;"
+        "padding:11px 14px;margin-bottom:14px;font-size:13.5px;color:#14532d'>"
+        f"<div style='font-weight:800;font-size:11px;text-transform:uppercase;color:#15803d'>"
+        f"{_esc(lc.get('label') or 'Likely cause')}{draft}</div>"
+        f"<div style='font-weight:700;margin:3px 0'>{_esc(lc.get('cause'))}</div>"
+        + (f"<div><b>How to confirm:</b> {_esc(lc.get('how_to_verify'))}</div>" if lc.get("how_to_verify") else "")
+        + (f"<div><b>Fix if confirmed:</b> {_esc(lc.get('how_to_fix'))}</div>" if lc.get("how_to_fix") else "")
+        + (f"<div style='margin-top:6px'><b>Other possible causes:</b><ul class='lst'>{alts}</ul></div>" if alts else "")
+        + (f"<div style='margin-top:6px'><b>Why this urgency:</b><ul class='lst'>{urg}</ul></div>" if urg else "")
+        + "</div>")
+
+
+def _build_incident_html(i: int, r: dict) -> str:
+    """One incident rendered in three plain-language layers."""
+    ev_lbl = _esc(_evidence_label(r))
+    dt_lbl = _esc(_downtime_label(r))
+    prio = r.get("priority_score")
+    prio_badge = (f"<span class='prio-badge'>Priority {_esc(prio)}/10</span>"
+                  if prio not in (None, "") else "")
+    _img_uri  = _incident_image_datauri(r.get("image"))
+    _img_alt  = f"{r['machine']} anomaly chart"
+    _img_html = (f"<div class='inc-image'>{_img_tag(_img_uri, _img_alt, 'inc-image-img')}</div>"
+                 if _img_uri else "")
+
+    # Management one-liner
+    mgmt = r.get("management_summary") or r.get("summary") or ""
+    mgmt_html = (f"<div class='mgmt-box'><span class='lbl'>For management</span> {_esc(mgmt)}</div>"
+                 if mgmt else "")
+
+    # Understanding-the-problem blocks (only render what exists)
+    def block(title, text):
+        return (f"<div class='inc-block'><h4>{title}</h4><p>{_esc(text)}</p></div>"
+                if text else "")
+
+    understand = "".join([
+        block("What happened", r.get("what_happened")),
+        block("Why the alarm was raised", r.get("why_alarm")),
+        block("What went wrong", r.get("summary")),
+        block("How to read the chart", r.get("chart_explanation")),
+        block("What happens if not fixed", r.get("risk")),
+        block("How the monitoring system detected this", r.get("how_detected")),
+    ])
+
+    # Cross-alarm note
+    cross = r.get("cross_alarm_note") or ""
+    corr_list = r.get("correlated_alarms") or []
+    cross_html = ""
+    if cross or corr_list:
+        items = "".join(f"<li>{_esc(x)}</li>" for x in _corr_summary(corr_list))
+        cross_html = (
+            "<div class='inc-block'><h4>Other alarms on this machine</h4>"
+            f"<p>{_esc(cross)}</p>"
+            + (f"<ul class='lst'>{items}</ul>" if items else "")
+            + "</div>"
+        )
+
+    # Standards check
+    stds = r.get("standards") or []
+    std_html = ""
+    if stds:
+        items = "".join(
+            f"<li>(Spec #{_esc(s.get('id',''))}) {_esc(s.get('text',''))}</li>" for s in stds
+        )
+        std_html = ("<div class='inc-block'><h4>Machine standards to verify (MSIL)</h4>"
+                    f"<ul class='lst'>{items}</ul></div>")
+
+    return f"""
+    <section class='incident'>
+      <div class='inc-head'>
+        <div class='inc-id'>{i:02d}</div>
+        <div class='inc-meta'>
+          <div class='inc-machine'>{_esc(r['machine'])} {_sev_chip(r['severity'])} {prio_badge}</div>
+          <div class='inc-sub'>{_esc(r['date_str'])} &nbsp;·&nbsp;
+            {_esc(r.get('usecase') or r['alarm'])} &nbsp;·&nbsp; {_esc(r['plant'])}
+            &nbsp;·&nbsp; {ev_lbl} &nbsp;·&nbsp; {dt_lbl}</div>
+        </div>
+      </div>
+      <div class='inc-body'>
+        {mgmt_html}
+        <div class='inc-fail'><span class='lbl'>Fault</span>
+          <span>{_esc(r['failure_mode'])}</span></div>
+        {_likely_html(r)}
+        {_img_html}
+
+        <div class='layer-title'>Understanding the problem</div>
+        {understand}
+        {cross_html}
+        <div class='inc-block'><h4>What we see in the chart</h4>{_ul(r['visual'])}</div>
+        {std_html}
+
+        <div class='layer-title'>What to do now</div>
+        {_steps_table_html(r.get('steps'))}
+        <div class='inc-block'><h4>Safety reminders</h4>{_ul(r['safety'])}</div>
+
+        <div class='layer-title'>Preventive maintenance</div>
+        {_pm_table_html(r.get('preventive_struct'))}
+      </div>
+    </section>"""
+
+
 def build_html(records, agg, charts, meta) -> str:
+    records = sort_by_criticality(records)
     start = meta.get("start"); end = meta.get("end")
     plant = meta.get("plant") or "All plants"
     gen   = meta.get("generated") or datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -535,15 +968,15 @@ def build_html(records, agg, charts, meta) -> str:
             f"</div>"
         )
 
-    avg_conf = f"{agg['avg_conf']:.0f}%" if agg["avg_conf"] is not None else "—"
-    downtime = f"{agg['total_downtime']:.0f}h" if agg["total_downtime"] else "0h"
+    last_l, last_v = _kpi_evidence(agg)
+    downtime = f"{agg['total_downtime']:.0f}h" if agg["total_downtime"] else "Not estimated"
 
     kpis = [
         ("Total incidents", agg["total"],     ACCENT),
         ("Machines affected", agg["machines"], "#0ea5e9"),
         ("High / critical", agg["crit_high"],  SEV_COLORS["HIGH"]),
         ("Est. downtime", downtime,            "#f59e0b"),
-        ("Avg AI confidence", avg_conf,        "#8b5cf6"),
+        (last_l, last_v,                       "#8b5cf6"),
     ]
     kpi_html = "".join(
         f"<div class='kpi'><div class='kpi-v' style='color:{c}'>{_esc(v)}</div>"
@@ -565,43 +998,13 @@ def build_html(records, agg, charts, meta) -> str:
             f"{_img_tag(src, title_, 'chart-img')}</div>"
         )
 
-    # ── per-incident detail sections ──
+    # ── Executive summary block (management view) ──
+    exec_html = _build_exec_summary_html(agg)
+
+    # ── per-incident detail sections (three-layer, plain language) ──
     incidents_html = ""
     for i, r in enumerate(records, 1):
-        conf = _esc(r["confidence"])
-        dt   = f"{r['downtime']}h" if isinstance(r["downtime"], (int, float)) else "—"
-        _img_uri  = _incident_image_datauri(r.get("image"))
-        _img_alt  = f"{r['machine']} anomaly image"
-        _incident_img_html = (
-            f"<div class='inc-image'>{_img_tag(_img_uri, _img_alt, 'inc-image-img')}</div>"
-            if _img_uri else ""
-        )
-        incidents_html += f"""
-        <section class='incident'>
-          <div class='inc-head'>
-            <div class='inc-id'>{i:02d}</div>
-            <div class='inc-meta'>
-              <div class='inc-machine'>{_esc(r['machine'])}
-                {_sev_chip(r['severity'])}</div>
-              <div class='inc-sub'>{_esc(r['date_str'])} &nbsp;·&nbsp;
-                {_esc(r['alarm'])} alarm &nbsp;·&nbsp; {_esc(r['plant'])}
-                &nbsp;·&nbsp; {conf} confidence &nbsp;·&nbsp; est. {dt} downtime</div>
-            </div>
-          </div>
-          <div class='inc-body'>
-            <p class='inc-summary'>{_esc(r['summary']) or '<span class="muted">No summary recorded.</span>'}</p>
-            <div class='inc-fail'><span class='lbl'>Failure mode</span>
-              <span>{_esc(r['failure_mode'])}</span></div>
-            {_incident_img_html}
-            <div class='inc-grid'>
-              <div class='inc-col'><h4>👁 Visual evidence</h4>{_ul(r['visual'])}</div>
-              <div class='inc-col'><h4>⚡ Immediate actions</h4>{_ul(r['actions'])}</div>
-              <div class='inc-col'><h4>🛠 Preventive maintenance</h4>{_ul(r['preventive'])}</div>
-              <div class='inc-col'><h4>📦 Spare parts</h4>{_ul(r['spares'])}
-                <h4 style='margin-top:14px'>🦺 Safety precautions</h4>{_ul(r['safety'])}</div>
-            </div>
-          </div>
-        </section>"""
+        incidents_html += _build_incident_html(i, r)
 
     if not records:
         incidents_html = ("<div class='empty'>No incidents found in this date "
@@ -702,6 +1105,29 @@ def build_html(records, agg, charts, meta) -> str:
   .inc-image-img{{width:100%;max-width:520px;border-radius:12px;
     border:1px solid var(--line);display:block}}
   .inc-grid{{display:grid;grid-template-columns:1fr 1fr;gap:22px 30px}}
+  /* v3 plain-language layout */
+  .exec-box{{background:var(--paper);border:1px solid var(--line);border-radius:16px;
+    padding:20px 22px;box-shadow:0 12px 30px -24px rgba(15,23,42,.5)}}
+  .exec-sub{{font-size:13px;font-weight:800;color:var(--ink);margin:14px 0 8px}}
+  .exec-sub:first-child{{margin-top:0}}
+  .mgmt-box{{background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;
+    padding:12px 14px;margin-bottom:14px;font-size:14px;color:#1e3a8a}}
+  .mgmt-box .lbl{{font-weight:800;text-transform:uppercase;font-size:10.5px;
+    letter-spacing:.7px;color:#2563eb;margin-right:6px}}
+  .prio-badge{{font-size:11px;font-weight:800;padding:3px 10px;border-radius:999px;
+    background:#fef3c7;color:#92400e;border:1px solid #fcd34d}}
+  .layer-title{{font-size:12.5px;font-weight:800;color:var(--accent);
+    text-transform:uppercase;letter-spacing:1px;margin:20px 0 10px;
+    padding-bottom:6px;border-bottom:2px solid var(--line)}}
+  .inc-block{{margin-bottom:12px}}
+  .inc-block h4{{font-size:12.5px;font-weight:800;color:var(--ink);margin-bottom:5px}}
+  .inc-block p{{font-size:13.5px;color:#334155}}
+  .steps-table{{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:10px}}
+  .steps-table th{{text-align:left;background:var(--panel);color:var(--sub);
+    font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:8px 10px;
+    border-bottom:1px solid var(--line)}}
+  .steps-table td{{padding:8px 10px;border-bottom:1px solid var(--line);color:#334155}}
+  .steps-table .step-n{{font-weight:800;color:var(--accent);width:34px}}
   .inc-col h4{{font-size:12.5px;font-weight:800;color:var(--ink);margin-bottom:8px}}
   .lst{{list-style:none}}
   .lst li{{position:relative;padding:4px 0 4px 18px;font-size:13px;color:#334155}}
@@ -760,6 +1186,8 @@ def build_html(records, agg, charts, meta) -> str:
 
   <div class="kpis">{kpi_html}</div>
 
+  {exec_html}
+
   <div class="sec-title">Overview</div>
   <div class="charts">{charts_html}</div>
 
@@ -773,6 +1201,131 @@ def build_html(records, agg, charts, meta) -> str:
 </div>
 <button class="printbtn" onclick="window.print()">🖨 Print / Save as PDF</button>
 </body></html>"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Per-machine "hand to the line technician" report (single incident)
+# ─────────────────────────────────────────────────────────────────────────────
+def find_record(rca_dir, machine: str, date_str: Optional[str] = None) -> Optional[dict]:
+    """
+    Find one incident record by machine (and optionally date). Used by the
+    per-machine downloadable report endpoint. Matches machine case-insensitively
+    and, when multiple exist, prefers the given date, else the most recent.
+    """
+    recs = [r for r in load_records(rca_dir)
+            if str(r["machine"]).strip().lower() == str(machine).strip().lower()]
+    if not recs:
+        return None
+    if date_str:
+        exact = [r for r in recs if r["date_str"] == date_str]
+        if exact:
+            recs = exact
+    recs.sort(key=lambda r: (r["date"] or date.min), reverse=True)
+    return recs[0]
+
+
+def build_incident_html(record: dict) -> str:
+    """
+    Standalone, print-ready HTML for ONE machine's incident. This is the report
+    that gets handed to the man at the line - same three-layer plain-language
+    structure as a full report, but focused on a single machine.
+    """
+    if not record:
+        return "<html><body><h2>No data found for this machine.</h2></body></html>"
+
+    machine = _esc(record["machine"])
+    date_str = _esc(record["date_str"])
+    plant = _esc(record["plant"])
+    usecase = _esc(record.get("usecase") or record["alarm"])
+    gen = datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    incident_body = _build_incident_html(1, record)
+
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>AugMaint - {machine} - {date_str}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root{{--accent:{ACCENT};--ink:{INK};--sub:{INK_SUB};--dim:{INK_DIM};
+    --line:{LINE};--paper:{PAPER};--panel:{PANEL}}}
+  *{{box-sizing:border-box;margin:0;padding:0}}
+  body{{font-family:'Inter',system-ui,sans-serif;color:var(--ink);
+    background:#eef2f8;line-height:1.55}}
+  .page{{max-width:820px;margin:0 auto;padding:32px 20px 80px}}
+  .muted{{color:var(--dim)}}
+  .cover{{background:linear-gradient(135deg,#0b1220,#1e3a8a);color:#fff;
+    border-radius:18px;padding:26px 28px;margin-bottom:20px}}
+  .cover h1{{font-size:24px;font-weight:800;margin-bottom:6px}}
+  .cover .meta{{font-size:13px;color:#dbeafe}}
+  .incident{{background:var(--paper);border:1px solid var(--line);border-radius:16px;
+    overflow:hidden}}
+  .inc-head{{display:flex;gap:14px;align-items:center;padding:18px 22px;
+    background:var(--panel);border-bottom:1px solid var(--line)}}
+  .inc-id{{width:38px;height:38px;border-radius:11px;flex:none;display:grid;
+    place-items:center;font-weight:800;color:#fff;
+    background:linear-gradient(135deg,#3b82f6,#2563eb)}}
+  .inc-machine{{font-size:17px;font-weight:800;display:flex;align-items:center;gap:8px}}
+  .inc-sub{{font-size:12.5px;color:var(--sub);margin-top:3px}}
+  .chip{{font-size:11px;font-weight:700;padding:3px 10px;border-radius:999px;
+    text-transform:uppercase;letter-spacing:.5px}}
+  .inc-body{{padding:20px 22px}}
+  .inc-fail{{display:flex;gap:10px;align-items:baseline;font-size:13.5px;
+    margin-bottom:16px;padding:10px 14px;background:#fff7ed;border:1px solid #fed7aa;
+    border-radius:10px;color:#9a3412}}
+  .inc-fail .lbl{{font-weight:800;text-transform:uppercase;font-size:10.5px;
+    letter-spacing:.7px;color:#c2410c}}
+  .inc-image{{margin-bottom:16px}}
+  .inc-image-img{{width:100%;max-width:640px;border-radius:10px;border:1px solid var(--line)}}
+  .mgmt-box{{background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;
+    padding:11px 14px;margin-bottom:14px;font-size:14px;color:#1e3a8a}}
+  .mgmt-box .lbl{{font-weight:800;text-transform:uppercase;font-size:10.5px;
+    color:#2563eb;margin-right:6px}}
+  .prio-badge{{font-size:11px;font-weight:800;padding:3px 10px;border-radius:999px;
+    background:#fef3c7;color:#92400e;border:1px solid #fcd34d}}
+  .layer-title{{font-size:12.5px;font-weight:800;color:var(--accent);
+    text-transform:uppercase;letter-spacing:1px;margin:18px 0 10px;
+    padding-bottom:6px;border-bottom:2px solid var(--line)}}
+  .inc-block{{margin-bottom:12px}}
+  .inc-block h4{{font-size:12.5px;font-weight:800;margin-bottom:5px}}
+  .inc-block p{{font-size:13.5px;color:#334155}}
+  .lst{{list-style:none}}
+  .lst li{{position:relative;padding:4px 0 4px 18px;font-size:13px;color:#334155}}
+  .lst li::before{{content:"";position:absolute;left:0;top:11px;width:6px;height:6px;
+    border-radius:50%;background:var(--accent)}}
+  .steps-table{{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:10px}}
+  .steps-table th{{text-align:left;background:var(--panel);color:var(--sub);
+    font-size:11px;text-transform:uppercase;padding:8px 10px;border-bottom:1px solid var(--line)}}
+  .steps-table td{{padding:8px 10px;border-bottom:1px solid var(--line);color:#334155}}
+  .steps-table .step-n{{font-weight:800;color:var(--accent);width:34px}}
+  .printbtn{{position:fixed;right:24px;bottom:24px;border:none;cursor:pointer;
+    font-family:inherit;font-weight:700;font-size:14px;color:#fff;padding:12px 20px;
+    border-radius:999px;background:linear-gradient(135deg,#3b82f6,#2563eb)}}
+  @media print{{body{{background:#fff}}.page{{padding:0}}.printbtn{{display:none}}
+    .incident{{border:none}}}}
+</style></head>
+<body>
+<div class="page">
+  <div class="cover">
+    <h1>Machine Report - {machine}</h1>
+    <div class="meta">{usecase} &nbsp;·&nbsp; {date_str} &nbsp;·&nbsp; Plant {plant} &nbsp;·&nbsp; Generated {gen}</div>
+  </div>
+  {incident_body}
+</div>
+<button class="printbtn" onclick="window.print()">Print / Save as PDF</button>
+</body></html>"""
+
+
+def build_incident_pdf(record: dict) -> bytes:
+    """Single-machine PDF for the line technician. Raises ImportError if no reportlab."""
+    return build_pdf([record] if record else [],
+                     aggregate([record] if record else []),
+                     {}, {"start": record["date"] if record else None,
+                          "end": record["date"] if record else None,
+                          "plant": record.get("plant") if record else None,
+                          "generated": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                          "single_machine": record.get("machine") if record else None})
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -802,6 +1355,7 @@ def _b64_to_img(data_uri, target_w_mm):
 
 def build_pdf(records, agg, charts, meta) -> bytes:
     """Render a clean professional PDF. Raises ImportError if reportlab absent."""
+    records = sort_by_criticality(records)
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.units import mm
     from reportlab.lib import colors
@@ -863,12 +1417,12 @@ def build_pdf(records, agg, charts, meta) -> bytes:
     flow.append(Spacer(1, 10))
 
     # KPI table
-    avg_conf = f"{agg['avg_conf']:.0f}%" if agg["avg_conf"] is not None else "—"
-    downtime = f"{agg['total_downtime']:.0f}h" if agg["total_downtime"] else "0h"
+    last_l, last_v = _kpi_evidence(agg)
+    downtime = f"{agg['total_downtime']:.0f}h" if agg["total_downtime"] else "Not estimated"
     kpi_labels = ["Total incidents", "Machines", "High / critical",
-                  "Est. downtime", "Avg confidence"]
+                  "Est. downtime", last_l]
     kpi_vals   = [str(agg["total"]), str(agg["machines"]), str(agg["crit_high"]),
-                  downtime, avg_conf]
+                  downtime, last_v]
     kstyle_v = ParagraphStyle("kv", parent=body, fontName="Helvetica-Bold",
                               fontSize=17, textColor=ACC, alignment=1)
     kstyle_l = ParagraphStyle("kl", parent=small, alignment=1)
@@ -885,10 +1439,11 @@ def build_pdf(records, agg, charts, meta) -> bytes:
     ]))
     flow.append(kt)
 
-    # Charts — two per row
-    flow.append(Paragraph("Overview", sec))
+    # Charts — two per row (skipped when there are none, e.g. single-machine reports)
     chart_imgs = [c for c in (charts.get("machine"), charts.get("severity"),
                               charts.get("downtime"), charts.get("timeline")) if c]
+    if chart_imgs:
+        flow.append(Paragraph("Overview", sec))
     row = []
     for src in chart_imgs:
         img = _b64_to_img(src, 82)
@@ -902,11 +1457,11 @@ def build_pdf(records, agg, charts, meta) -> bytes:
         flow.append(Spacer(1, 6))
 
     # Incidents
+    flow.append(Spacer(1, 6))
     flow.append(Paragraph("Incident details", sec))
     if not records:
         flow.append(Paragraph("No incidents found in this date range.", body))
     for i, r in enumerate(records, 1):
-        dt = f"{r['downtime']}h" if isinstance(r["downtime"], (int, float)) else "—"
         sev_c = colors.HexColor(SEV_COLORS.get(r["severity"], INK_DIM))
         head = Table([[
             Paragraph(f"<b>{i:02d}  {_esc(r['machine'])}</b>",
@@ -929,22 +1484,38 @@ def build_pdf(records, agg, charts, meta) -> bytes:
             head,
             Spacer(1, 4),
             Paragraph(
-                f"{_esc(r['date_str'])} &nbsp;·&nbsp; {_esc(r['alarm'])} alarm "
+                f"{_esc(r['date_str'])} &nbsp;·&nbsp; {_esc(r.get('usecase') or r['alarm'])} "
                 f"&nbsp;·&nbsp; {_esc(r['plant'])} &nbsp;·&nbsp; "
-                f"{_esc(r['confidence'])} confidence &nbsp;·&nbsp; est. {dt} downtime",
+                f"{_esc(_evidence_label(r))} &nbsp;·&nbsp; {_esc(_downtime_label(r))}"
+                + (" &nbsp;·&nbsp; <b>Draft KB</b>" if r.get("kb_status") == "draft" else ""),
                 small),
             Spacer(1, 5),
         ]
-        if r["summary"]:
-            block.append(Paragraph(_esc(r["summary"]), body))
-            block.append(Spacer(1, 4))
-        block.append(Paragraph(
-            f"<b>Failure mode:</b> {_esc(r['failure_mode'])}", body))
+
+        # Management one-liner
+        if r.get("management_summary"):
+            block.append(Paragraph(f"<b>For management:</b> {_esc(r['management_summary'])}", body))
+            block.append(Spacer(1, 5))
+
+        block.append(Paragraph(f"<b>Fault:</b> {_esc(r['failure_mode'])}", body))
         block.append(Spacer(1, 6))
 
-        # Per-incident anomaly image (same source as the HTML report) —
-        # each backfilled/analysed machine now has its image saved next to
-        # its rca_*.json, so this shows up automatically once present.
+        lc = r.get("likely_cause") or {}
+        if lc.get("cause"):
+            block.append(Paragraph(f"<b>{_esc(lc.get('label') or 'Likely cause')}:</b> {_esc(lc['cause'])}", body))
+            if lc.get("how_to_verify"):
+                block.append(Paragraph(f"<b>How to confirm:</b> {_esc(lc['how_to_verify'])}", body))
+            alts = [a.get("cause", "") for a in r.get("alternative_causes") or [] if a.get("cause")]
+            if alts:
+                block.append(Paragraph("<b>Other possible causes:</b>", body))
+                block.extend(bullets(alts))
+            if r.get("urgency_reasons"):
+                block.append(Paragraph("<b>Why this urgency:</b>", body))
+                block.extend(bullets(r["urgency_reasons"]))
+            block.append(Spacer(1, 6))
+        head_n = len(block)   # keep only the header part together; the rest flows across pages
+
+        # Per-incident anomaly image
         _img_uri = _incident_image_datauri(r.get("image"))
         if _img_uri:
             try:
@@ -953,17 +1524,69 @@ def build_pdf(records, agg, charts, meta) -> bytes:
             except Exception:
                 pass
 
-        for label, items in (("Immediate actions", r["actions"]),
-                             ("Preventive maintenance", r["preventive"]),
-                             ("Spare parts required", r["spares"]),
-                             ("Safety precautions", r["safety"])):
-            block.append(Paragraph(label, bodb))
-            block.extend(bullets(items))
-            block.append(Spacer(1, 3))
+        # Understanding-the-problem paragraphs (plain language, render if present)
+        for label, key in (("What happened", "what_happened"),
+                           ("Why the alarm was raised", "why_alarm"),
+                           ("What went wrong", "summary"),
+                           ("How to read the chart", "chart_explanation"),
+                           ("What happens if not fixed", "risk"),
+                           ("How the system detected this", "how_detected")):
+            val = r.get(key)
+            if val:
+                block.append(Paragraph(f"<b>{label}:</b> {_esc(val)}", body))
+                block.append(Spacer(1, 4))
+
+        # Cross-alarm note
+        if r.get("cross_alarm_note"):
+            block.append(Paragraph(f"<b>Other alarms on this machine:</b> {_esc(r['cross_alarm_note'])}", body))
+            corr = _corr_summary(r.get("correlated_alarms"))
+            if corr:
+                block.extend(bullets(corr))
+            block.append(Spacer(1, 4))
+
+        # What we see in the chart
+        if r["visual"]:
+            block.append(Paragraph("What we see in the chart", bodb))
+            block.extend(bullets(r["visual"]))
+            block.append(Spacer(1, 4))
+
+        # Standards to verify (MSIL)
+        if r.get("standards"):
+            block.append(Paragraph("Machine standards to verify (MSIL)", bodb))
+            block.extend(bullets([f"(Spec #{s.get('id')}) {s.get('text','')}" for s in r["standards"]]))
+            block.append(Spacer(1, 4))
+
+        # What to do now (structured steps)
+        block.append(Paragraph("What to do now", bodb))
+        steps = r.get("steps") or []
+        if steps:
+            for s in steps:
+                tm = f" [{s['time_minutes']} min]" if s.get("time_minutes") not in ("", None) else ""
+                tool = f" (tool: {s['tool']})" if s.get("tool") else ""
+                block.append(Paragraph(f"{s.get('step','')}. {_esc(s.get('action',''))}{_esc(tool)}{_esc(tm)}", bullet))
+        else:
+            block.extend(bullets(r["actions"]))
+        block.append(Spacer(1, 4))
+
+        # Safety
+        block.append(Paragraph("Safety reminders", bodb))
+        block.extend(bullets(r["safety"]))
+        block.append(Spacer(1, 4))
+
+        # Preventive maintenance
+        block.append(Paragraph("Preventive maintenance", bodb))
+        pm_struct = r.get("preventive_struct") or []
+        if pm_struct:
+            block.extend(bullets([f"{p['task']} ({p['frequency']})" if p['frequency'] else p['task']
+                                  for p in pm_struct]))
+        else:
+            block.extend(bullets(r["preventive"]))
+
         block.append(Spacer(1, 6))
         block.append(HRFlowable(width="100%", thickness=0.5, color=LINEc))
         block.append(Spacer(1, 8))
-        flow.append(KeepTogether(block))
+        flow.append(KeepTogether(block[:head_n]))
+        flow.extend(block[head_n:])
 
     buf = io.BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4,

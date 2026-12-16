@@ -1,0 +1,102 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Diagnostics Assistant (chat bot): model routing, limits and suggested questions
+# ─────────────────────────────────────────────────────────────────────────────
+# Read by rca/chat.py. Tune here; no code change needed.
+# Rule (2026-12-15): ONLY report / RCA generation uses Claude Opus 5.5. Normal chat uses Sonnet 5.5.
+# Very basic questions (greetings, help, glossary, simple counts) use Haiku 5.5.
+# ─────────────────────────────────────────────────────────────────────────────
+version: "1.0"
+
+models:
+  report: global.anthropic.claude-opus-5-5      # RCA cards and reports only (jobs started from chat or screen)
+  chat:   global.anthropic.claude-sonnet-5-5    # normal chat
+  basic:  global.anthropic.claude-haiku-5-5     # basic chat + the query rater
+  rater:  global.anthropic.claude-haiku-5-5     # the query rater (tiny call)
+  max_tokens: {chat: 4000, basic: 1200, rater: 200}
+  # Tested 2026-12-15 as an alternative for 'basic': global.amazon.ergo-1.0 (see docs/platform/token_cost_analysis.md)
+
+# Token optimisation (measured in docs/platform/token_cost_analysis.md)
+optimise:
+  prompt_cache: all             # system = cache tools + fixed system prompt | all = also after the latest message (Sonnet/Opus) | off
+  tool_result_max_chars: 12000  # cap on each tool result sent back to the model
+  history_messages: 10          # earlier chat messages sent with each question
+
+# Cost caps (trial). Checked before every AI call; over the cap -> HTTP 429 with a plain message.
+# Why these numbers (docs/platform/token_cost_analysis.md): a typical trial user day is about USD 0.50.
+# The message caps already hold chat below ~USD 2.5/day; the USD cap is what stops Opus jobs
+# (10 report jobs x up to 10 new diagnoses x ~USD 0.10 = USD 10 per user per day without it).
+# A report job also re-checks the cap before each new diagnosis, so the overshoot is at most one RCA card (~USD 0.10).
+# Spend is read from the local usage ledger (runs_cache/rca/usage/*.jsonl), priced by kb/model_pricing.yaml.
+budgets:
+  max_usd_per_user_per_day: 6.00      # fits 30 machines a day: ~5 report jobs x up to 10 new Opus cards (~USD 1) + chat
+  max_tokens_per_user_per_day: 1500000
+  max_usd_per_day_total: 15.00
+
+routing:
+  # 1. Rules first (case-insensitive regex). First match wins.
+  report_patterns:            # -> start an Opus job; the chat model only confirms it
+    - '\b(generate|make|create|download|prepare)\b.*\breport\b'
+    - '\b(diagnose|run (the )?rca|analy[sz]e this alarm|fresh diagnosis)\b'
+  basic_patterns:             # -> Haiku
+    - '^\s*(hi|hello|hey|namaste|good (morning|afternoon|evening)|thanks?|thank you|ok|okay|bye)\b[\s!.?]*$'
+    - '^\s*(help|what can you do|how do i use (this|you))\b'
+    - '\bhow many (alarms?|machines?|incidents?)\b'
+    - '\b(count|number) of (alarms?|machines?)\b'
+    - '^\s*what (is|does|do) (an? )?([A-Z]{2,6}|[a-z ]{3,30}) (mean|stand for)\b'
+    - '\b(full form|abbreviation) of\b'
+  sonnet_patterns:            # -> Sonnet without rating (reasoning words)
+    - '\b(why|root cause|5 why|five why|how (do|can|should) we (fix|prevent)|compare|recommend|explain the chart)\b'
+  # 2. If no rule matched: Haiku rates the query (basic | normal | needs_report) with a confidence.
+  rater_min_confidence: 0.8   # below this -> Sonnet (when in doubt go up, never down)
+  escalate_on_failed_check: true   # a Haiku answer that fails the number check is redone by Sonnet
+
+limits:                       # cost governance (trial)
+  max_active_sessions_per_user: 3
+  session_ttl_hours: 24       # conversations are deleted after 1 day
+  max_messages_per_session: 30
+  max_messages_per_user_per_day: 100
+  max_report_jobs_per_user_per_day: 10   # chat-started diagnoses / reports
+  max_report_machines_per_user_per_day: 30   # report generation: distinct machines per user per day (trial, 2026-12-15)
+  max_tool_rounds: 4
+
+# Approvals are handled at USER ROLE level (decided 2026-12-15). A role either runs the action at once
+# (approved role) or sends it to the approval inbox. Platform (P2): role from RBAC (Cognito + IAM package).
+# Local: everyone gets `local_default` (env RCA_LOCAL_ROLE overrides; header X-User-Role works for testing).
+roles:
+  local_default: diagnostics_approved
+  diagnostics_viewer:                 # screen + chat; deep analysis / threshold change need someone to approve
+    deep_analysis: request
+    threshold_change: request
+    approve: false
+  diagnostics_approved:               # approved user role: deep analysis runs at once, threshold change is pre-approved
+    deep_analysis: run
+    threshold_change: approved
+    approve: true
+
+languages:
+  enabled: [en]               # add 'hi', 'ja' later: prompts and UI strings are keyed by language
+  default: en
+
+# Suggested questions. "alarm" = shown when an alarm / RCA card is open; "general" = otherwise.
+# 5 Why 1 How: each Why goes one level deeper; the How closes with fix + prevention.
+suggestions:
+  five_why_one_how:
+    - {id: why1, label: "Why 1: Why did this alarm trigger?", ask: "Why did this alarm trigger? Explain what the monitoring rule saw on the chart, with the numbers."}
+    - {id: why2, label: "Why 2: Why did the signal change?", ask: "Why did the monitored signal change like that? What physical change on the machine does the chart point to?"}
+    - {id: why3, label: "Why 3: Why would that part behave this way?", ask: "Why would that part or sub-system behave this way? Give the most likely cause from the knowledge base and the alternatives."}
+    - {id: why4, label: "Why 4: Why was it not caught earlier?", ask: "Why was this not caught earlier? Use the alarm history, repeats, threshold alarms and life-cycle items of this machine."}
+    - {id: why5, label: "Why 5: Why does it keep happening?", ask: "Why does this keep happening (systemic cause)? Look at repeats, earlier technician comments and preventive maintenance."}
+    - {id: how1, label: "1 How: How do we fix it and stop it coming back?", ask: "How do we fix it now and stop it coming back? Give the checks in order, the fix if confirmed, and the preventive actions."}
+  five_why_all: {label: "Run full 5 Why + 1 How", ask: "Do a full 5 Why + 1 How analysis of this alarm. Answer Why 1 to Why 5, each one level deeper, then the How (fix + prevention). Mark which steps are confirmed by evidence and which are likely (unverified)."}
+  rca_strategy:
+    - "What should I check first on the machine?"
+    - "Which spare parts may be needed?"
+    - "Is this likely a false alarm?"
+    - "Are other alarms on this machine related?"
+    - "How urgent is this and why?"
+  general:
+    - "How many alarms are open today in my shop?"
+    - "Which machines have critical alarms this week?"
+    - "What does Spindle Insulation Monitoring check?"
+    - "Show the alarms on LCB_90A in the last 7 days"
+    - "Generate a report for my shop for the last 7 days"

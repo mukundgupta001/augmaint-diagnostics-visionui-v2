@@ -1,0 +1,34 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# MSIL Machine Specification Guidelines - Servo-related standards
+# ─────────────────────────────────────────────────────────────────────────────
+
+category: "Servo standards"
+source: "MSIL Machine Specification Guidelines"
+
+standards:
+  - id: 214
+    subsystem: [servo]
+    tags: [current, monitoring]
+    plain_language: >
+      Each servo motor should have a load-current limit set at about 10% above its
+      normal load. If the current goes past this, something is wearing out or binding.
+    troubleshooting_use: "Compare servo current against the +10% limit to detect wear."
+    relevant_to_usecases: [AHM, SHM, WAHM]
+
+  - id: 241
+    subsystem: [servo]
+    tags: [diagnostics, got_screen]
+    plain_language: >
+      All servo motor actual currents must be shown on the GOT screen so a technician
+      can see which axis is drawing extra current.
+    troubleshooting_use: "Open the GOT servo current screen to find the abnormal axis."
+    relevant_to_usecases: [AHM, SHM, WAHM, SRI]
+
+  - id: 329
+    subsystem: [servo]
+    tags: [diagnostics, baseline, got_screen]
+    plain_language: >
+      The initial servo axis current signatures from commissioning must be stored on
+      the GOT so live values can be compared to the healthy baseline.
+    troubleshooting_use: "Compare live servo current against the commissioning baseline."
+    relevant_to_usecases: [AHM, SHM, WAHM]

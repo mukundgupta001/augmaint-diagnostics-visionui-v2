@@ -10,11 +10,18 @@ COPY requirements.txt .
 # 4. Install your Python libraries
 RUN pip install --no-cache-dir -r requirements.txt
 
-# 5. Copy the rest of your project files (the .dockerignore will block the .venv and caches)
+# 5. Copy the rest of your project files (the .dockerignore blocks .venv + caches)
+#    This includes the structured Knowledge Base in kb/ (manifest, cluster map,
+#    usecases, machines, standards) which the pipeline reads at runtime.
 COPY . /app
 
-# 6. Expose the FastAPI default port
+# 6. The runtime cache/output dirs are excluded by .dockerignore, so create
+#    them fresh inside the container. On EC2 you can mount a volume here to
+#    persist the RCA archive + generated reports across restarts.
+RUN mkdir -p /app/rca_output /app/reports_cache /app/runs_cache
+
+# 7. Expose the FastAPI default port
 EXPOSE 8000
 
-# 7. Run the FastAPI application using uvicorn
+# 8. Run the FastAPI application using uvicorn
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

@@ -1,0 +1,425 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# AugMaint Knowledge Base — Master Manifest
+# ─────────────────────────────────────────────────────────────────────────────
+# Central registry for the KB. Adding a new analytical use case (a new model or
+# Glue alarm stream) is done HERE plus a folder kb/usecases/<CODE>/ — no Python
+# code change required.
+#
+# Three KB dimensions (NO parts/inventory data — not available):
+#   1. usecases/   → how each model works, what to check, common causes
+#   2. machines/   → machine-type context (subsystems, data source)
+#   3. standards/  → MSIL spec guidelines, indexed by subsystem
+# Routing: alarm -> use case is done by (1) exact alarm_names (the value in
+# ml.mlinference.alarmname), then (2) image_prefix of the anomaly PNG, then
+# (3) display name. equipment_id -> cluster comes from cluster_map.yaml, with
+# kb/platform/crosswalk/machines.yaml (local only) as the fallback.
+#
+# Fields per use case
+#   id            ml.mlusecaseinfo.usecaseid (null = stream has no use-case row)
+#   alarm_names   exact ml.mlinference.alarmname values (checked 2026-12-08/14)
+#   image_prefix  first token of the anomaly PNG name, ONLY when the code writes
+#                 the use-case code there. null = PNG starts with the machine name,
+#                 so routing must use alarm_names.
+#   aliases       old codes that must still resolve to this use case
+#   kb_status     reviewed  = kb/usecases/<CODE>/model_doc.yaml etc. are live
+#                 draft     = only *.generated.yaml exist (built from code + data,
+#                             REVIEW REQUIRED; used by the RCA only if KB_ALLOW_DRAFT=true)
+#   has_kb        true only when kb_status = reviewed
+#   pipeline      modelops (MSIL-Analytics-ACE repo, Augmaint DEV account) | glue (IoT PROD Glue job)
+#   facts         kb/platform/usecases/<CODE>.yaml (where/what rule; local only)
+#   kb_pdf        docs/platform/usecase_pdfs/<CODE>_knowledge_base.pdf (local only)
+# Sources: kb/platform/usecases/_index.yaml and _research/raw/*/out/<CODE>/facts.json
+# Last verified: 2026-12-14
+# ─────────────────────────────────────────────────────────────────────────────
+
+version: "2.0"
+last_verified: "2026-12-14"
+
+# ── Alarm categories a machine can raise ────────────────────────────────────
+alarm_categories:
+  ANALYTICAL:
+    description: "Model or analytical-rule based anomaly alarm (SHM, AHM, Tiebar, etc.)"
+    requires_cross_check: true          # check for other open alarms on same machine
+    note: "When an ANALYTICAL alarm fires, check if CLM / THRESHOLD / CONTROLLER alarms are also active on the same machine."
+  CLM:
+    description: "Component lifecycle management alarm (e.g. bearing life exceeded)"
+    requires_cross_check: false
+  THRESHOLD:
+    description: "A machine parameter crossed a fixed limit"
+    requires_cross_check: false
+  CONTROLLER:
+    description: "Native alarm raised by the machine controller (Fanuc/PLC)"
+    requires_cross_check: false
+
+# ── Machine types (link to kb/machines/<type>/machine_info.yaml) ─────────────
+machine_types:
+  CNC_Fanuc:
+    description: "CNC machining center with Fanuc controller (MTLINKi data)"
+    subsystems: [spindle, servo, atc, coolant, lubrication]
+  CNC_Mitsubishi:
+    description: "CNC machining center with Mitsubishi controller"
+    subsystems: [spindle, servo, atc, coolant, lubrication]
+  Robot_Fanuc:
+    description: "Fanuc articulated robot (pick/place, welding, transfer, spray)"
+    subsystems: [arm, joint, gripper, controller]
+  Gantry_PLC:
+    description: "PLC-controlled gantry loader"
+    subsystems: [traverse_axis, servo, encoder, gripper]
+  Gantry_CNC:
+    description: "CNC (Fanuc) controlled gantry loader"
+    subsystems: [traverse_axis, servo, encoder, gripper]
+  HPDC_PLC:
+    description: "High-pressure die-casting machine (UBE, Mitsubishi PLC, Kepware data)"
+    subsystems: [hydraulic, accumulator, tiebar, vacuum, ladle, door, cooling]
+  Weld_Jig_PLC:
+    description: "Weld-shop assembly jig with pneumatic cylinders and proximity sensors (PLC/Kepware)"
+    subsystems: [pneumatic_cylinder, proximity_sensor]
+  Forging_Press:
+    description: "Hot forging press (hydraulic cylinders, VFD main motor)"
+    subsystems: [hydraulic, motor]
+  Furnace:
+    description: "Continuous carburizing furnace (doors, heaters)"
+    subsystems: [door, heater]
+  Paint_Oven:
+    description: "Paint curing oven (burner zones, PLC)"
+    subsystems: [burner, oven_zone]
+  Conveyor_PLC:
+    description: "Body shuttle conveyor (servo axes, pneumatic cylinders, Mitsubishi PLC)"
+    subsystems: [servo, pneumatic_cylinder]
+  Filling_Machine:
+    description: "Assembly AC / LLC filling machine"
+    subsystems: [vacuum, filling]
+
+# ── Analytical use cases ─────────────────────────────────────────────────────
+usecases:
+  # ── ModelOps (training + inferencing pipelines) ──────────────────────────
+  SHM:
+    id: 6
+    display_name: "Spindle Health Monitoring"
+    alarm_names: ["Spindle Health Monitoring Alarm"]
+    image_prefix: "SHM"
+    pipeline: modelops
+    machine_types: [CNC_Fanuc]
+    model_algorithm: "Linear SVR per machine (MinMaxScaler); alarm when actual spindle load is >10% above predicted for 5 hours in a row"
+    alarm_category: ANALYTICAL
+    subsystems: [spindle]
+    kb_status: reviewed
+    has_kb: true
+  AHM:
+    id: 7
+    display_name: "Axis Health Monitoring"
+    alarm_names: ["Axis Health Alarm"]
+    image_prefix: "AHM"
+    pipeline: modelops
+    machine_types: [CNC_Fanuc]
+    model_algorithm: "Linear SVR per machine and axis; alarm when actual servo load is >40% above predicted for 8 hours in a row"
+    alarm_category: ANALYTICAL
+    subsystems: [servo]
+    kb_status: draft
+    has_kb: false
+  AGM:
+    id: 15
+    display_name: "ATC Gearbox Monitoring"
+    alarm_names: ["ATC Gearbox Monitoring Alarm"]
+    image_prefix: "AGM"
+    pipeline: modelops
+    machine_types: [CNC_Fanuc]
+    model_algorithm: "Polynomial (degree 12) curve of ATC servo load vs position; alarm when any of 5 position zones deviates >=25% from the approved curve"
+    alarm_category: ANALYTICAL
+    subsystems: [atc]
+    kb_status: draft
+    has_kb: false
+  SAM:
+    id: 2
+    display_name: "Spindle Alignment Monitoring"
+    alarm_names: ["Spindle Alignment"]
+    image_prefix: "SAM"
+    pipeline: modelops
+    machine_types: [CNC_Fanuc]
+    model_algorithm: "Statistical: daily share of flagged servo-current readings at the top Y position rising 4 day-rows in a row and the 5th >1.2x the first"
+    alarm_category: ANALYTICAL
+    subsystems: [spindle, servo]
+    kb_status: draft
+    has_kb: false
+  SPIM:
+    id: 5
+    display_name: "Spindle Insulation Monitoring"
+    alarm_names: ["Spindle Insulation Alarm"]
+    image_prefix: "SPIM"
+    aliases: [SIA]
+    pipeline: modelops
+    machine_types: [CNC_Fanuc]
+    model_algorithm: "Rule: any spindle leakage-resistance reading >0 and <=20 in the last 7 days"
+    alarm_category: ANALYTICAL
+    subsystems: [spindle]
+    kb_status: draft
+    has_kb: false
+  SIM:
+    id: 4
+    display_name: "Servo Insulation Monitoring"
+    alarm_names: ["Servo Insulation Monitoring Alarm", "Servo Insulation Alarm", "Servo Insulation Alarm Dummy"]
+    image_prefix: "SIM"
+    aliases: [SRI]
+    pipeline: modelops
+    machine_types: [CNC_Fanuc]
+    model_algorithm: "Rule: any servo-axis leakage-resistance reading >0 and <=20 in the last 7 days"
+    alarm_category: ANALYTICAL
+    subsystems: [servo]
+    kb_status: draft
+    has_kb: false
+  WAHM:
+    id: 14
+    display_name: "Washing Axis Health Monitoring"
+    alarm_names: ["Washing Axis Health Alarm"]
+    image_prefix: "WAHM"
+    pipeline: modelops
+    machine_types: [CNC_Fanuc]
+    model_algorithm: "XGBoost regressor per machine and axis; alarm when actual servo load is >40% above predicted for 8 hours in a row"
+    alarm_category: ANALYTICAL
+    subsystems: [servo]
+    kb_status: draft
+    has_kb: false
+  PGAN:
+    id: 16
+    display_name: "PLC Gantry Axis Health Monitoring"
+    alarm_names: ["PLC Gantry Health Monitoring Alarm"]
+    image_prefix: "PGAN"
+    aliases: [GHM]
+    pipeline: modelops
+    machine_types: [Gantry_PLC]
+    model_algorithm: "Isolation Forest refitted daily on 15 days; alarm when any day has >1.5% outlier points away from the travel ends"
+    alarm_category: ANALYTICAL
+    subsystems: [traverse_axis, servo]
+    kb_status: draft
+    has_kb: false
+  GAHM:
+    id: 3
+    display_name: "Gantry Traverse Axis Monitoring"
+    alarm_names: ["Gantry Health Monitoring Alarm"]
+    image_prefix: "GAHM"
+    pipeline: modelops
+    machine_types: [Gantry_CNC]
+    model_algorithm: "Isolation Forest refitted daily on 7 days; alarm when any day has >0.75% outlier points away from the travel ends"
+    alarm_category: ANALYTICAL
+    subsystems: [traverse_axis, servo]
+    kb_status: draft
+    has_kb: false
+  RAHM:
+    id: 11
+    display_name: "Robot Axis Health Monitoring"
+    alarm_names: ["Robot Axis 1 Health Alert", "Robot Axis 2 Health Alert", "Robot Axis 3 Health Alert",
+                  "Robot Axis 4 Health Alert", "Robot Axis 5 Health Alert", "Robot Axis 6 Health Alert"]
+    image_prefix: "RAHM"
+    pipeline: modelops
+    machine_types: [Robot_Fanuc]
+    model_algorithm: "Isolation Forest per axis on cycle features; alarm when adjusted daily health index <85 or drops >=3% two days in a row"
+    alarm_category: ANALYTICAL
+    subsystems: [arm, joint]
+    kb_status: draft
+    has_kb: false
+  FHM:
+    id: 1
+    display_name: "Fan Health Monitoring"
+    alarm_names: ["Fan Health Monitoring"]
+    image_prefix: "FHM"
+    pipeline: modelops
+    machine_types: [CNC_Fanuc]
+    model_algorithm: "Decision tree per fan predicting RPM; current alarm condition can never be true (see KB)"
+    alarm_category: ANALYTICAL
+    subsystems: [servo, spindle]
+    kb_status: draft
+    has_kb: false
+  JCS:
+    id: 13
+    display_name: "Jig Stroke Time Anomaly Detection"
+    alarm_names: ["Jig Cylinder Stroke Count"]
+    image_prefix: null           # PNG starts with the jig name (JIG_xxxx), shared with JPS
+    pipeline: modelops
+    machine_types: [Weld_Jig_PLC]
+    model_algorithm: "Rule: stroke time deviates >=1.0 and (>40% of 8-h mean or >3 SD); more than 2 such strokes per cylinder raises the alarm"
+    alarm_category: ANALYTICAL
+    subsystems: [pneumatic_cylinder]
+    kb_status: draft
+    has_kb: false
+  JPS:
+    id: 12
+    display_name: "Jig Proximity Sensor Health Monitoring"
+    alarm_names: ["Jig Proximity Toggle Alarm"]
+    image_prefix: null           # PNG starts with the jig name
+    pipeline: modelops
+    machine_types: [Weld_Jig_PLC]
+    model_algorithm: "Rule: proximity toggles per cylinder stroke >3 in any stroke segment of the last 7 days"
+    alarm_category: ANALYTICAL
+    subsystems: [proximity_sensor]
+    kb_status: draft
+    has_kb: false
+  IMHM:
+    id: 10
+    display_name: "Induction Motor Health Monitoring (VFD)"
+    alarm_names: ["Induction Motor Health Monitoring Alarm"]
+    image_prefix: null           # PNG starts with the machine name
+    pipeline: modelops
+    machine_types: [Forging_Press]
+    model_algorithm: "Rule: daily share of VFD-current samples above the week's 95th percentile rising 3 days in a row and +20%"
+    alarm_category: ANALYTICAL
+    subsystems: [motor]
+    kb_status: draft
+    has_kb: false
+  CHPM:
+    id: 19
+    display_name: "Casting Hydraulic Pressure Monitoring"
+    alarm_names: ["Casting Hydraulic Pressure Monitoring"]
+    image_prefix: "CHPM"
+    pipeline: modelops
+    machine_types: [HPDC_PLC]
+    model_algorithm: "Ridge regression of metal pressure; alarm when 30-min deviation >50% for 6 windows (3 h) in a row"
+    alarm_category: ANALYTICAL
+    subsystems: [hydraulic, accumulator]
+    kb_status: draft
+    has_kb: false
+  HEV:
+    id: 20
+    display_name: "Hydraulic Pump Health Monitoring"
+    alarm_names: ["Hydraulic Equipment Monitoring"]
+    image_prefix: null           # writes anomaly_plots/<equipment>_<algo>/<ts>.png
+    pipeline: modelops
+    machine_types: [HPDC_PLC]
+    model_algorithm: "Ridge regression per pump of output pressure; alarm on 4-h deviation >50% once, >25% six times in a row, or a shortfall >2 SD"
+    alarm_category: ANALYTICAL
+    subsystems: [hydraulic]
+    kb_status: draft
+    has_kb: false
+  LHM:
+    id: 21
+    display_name: "Ladle Health Monitoring"
+    alarm_names: ["Ladle Health Monitoring Alarm"]
+    image_prefix: "LHM"
+    pipeline: modelops
+    machine_types: [HPDC_PLC]
+    model_algorithm: "Rule engine (14 rules) with robust z-scores vs last 75 cycles; alert-day logic per rule"
+    alarm_category: ANALYTICAL
+    subsystems: [ladle]
+    kb_status: draft
+    has_kb: false
+  VSHM:
+    id: 22
+    display_name: "Vacuum System Health Monitoring"
+    alarm_names: ["Vacuum System Health Monitoring Alarm"]
+    image_prefix: "VSHM"
+    pipeline: modelops
+    machine_types: [HPDC_PLC]
+    model_algorithm: "Rules on daily tank and die vacuum: pump-depth drop >6 mbar or transfer-ratio z < -3, on 3 production days in a row"
+    alarm_category: ANALYTICAL
+    subsystems: [vacuum]
+    kb_status: draft
+    has_kb: false
+
+  # ── Glue-job alarm streams (IoT PROD, no ModelOps repo) ──────────────────
+  TIEBAR:
+    id: 17
+    display_name: "Tiebar Health Monitoring"
+    alarm_names: ["Tiebar Health Monitoring"]
+    image_prefix: null           # PNG starts with the machine name (HPDC_xx)
+    pipeline: glue
+    machine_types: [HPDC_PLC]
+    model_algorithm: "Rule: 7-day mean tiebar corner imbalance >=9% or >=2 points above the machine's July 2026 baseline"
+    alarm_category: ANALYTICAL
+    subsystems: [tiebar]
+    kb_status: draft
+    has_kb: false
+  DOOR_SERVO:
+    id: 18
+    display_name: "Door Servo Health Monitoring"
+    alarm_names: ["Door Servo Health Monitoring", "Door Servo Heath Monitoring"]
+    image_prefix: null
+    pipeline: glue
+    machine_types: [HPDC_PLC]
+    model_algorithm: "Cubic polynomial torque-vs-position curve per machine; a day fails when 3+ hours need >=10 Nm more torque than the April curve"
+    alarm_category: ANALYTICAL
+    subsystems: [door]
+    kb_status: draft
+    has_kb: false
+  FILLING:
+    id: 25
+    display_name: "Filling Health Monitoring"
+    alarm_names: ["Filling Health Monitoring"]
+    image_prefix: null
+    pipeline: glue
+    machine_types: [Filling_Machine]
+    model_algorithm: "Rules: day median end-of-phase pressure/time drifts >1 unit from the prior week (ALARM), or >5% of cycles leave the normal pressure corridor (REVIEW)"
+    alarm_category: ANALYTICAL
+    subsystems: [vacuum, filling]
+    kb_status: draft
+    has_kb: false
+  FURNACE_DOOR:
+    id: null                     # no ml.mlusecaseinfo row; code writes colliding modelid 20
+    display_name: "Furnace Door Health Monitoring"
+    alarm_names: ["Door Health Monitoring"]
+    image_prefix: null
+    pipeline: glue
+    machine_types: [Furnace]
+    model_algorithm: "Robust SPC per door/valve operation time: CRITICAL when out-of-band share persists 3+ days, half of operations are out of band, or the median drifts from the July baseline"
+    alarm_category: ANALYTICAL
+    subsystems: [door]
+    kb_status: draft
+    has_kb: false
+  FURNACE_HEATER:
+    id: null                     # no ml.mlusecaseinfo row; code writes colliding modelid 19
+    display_name: "Furnace Heater Health Monitoring"
+    alarm_names: ["Heater Health Monitoring"]
+    image_prefix: null
+    pipeline: glue
+    machine_types: [Furnace]
+    model_algorithm: "Gradient-boosting normal-behaviour model of heater output; alarm when output is >5% (or >3x normal scatter) above expected for 4+ hours of steady soak"
+    alarm_category: ANALYTICAL
+    subsystems: [heater]
+    kb_status: draft
+    has_kb: false
+  HYD_CYL_RESP:
+    id: null                     # no ml.mlusecaseinfo row; code writes colliding modelid 24
+    display_name: "Hydraulic Cylinder Response Monitoring"
+    alarm_names: ["Hydraulic Cylinder Response Monitoring"]
+    image_prefix: null
+    pipeline: glue
+    machine_types: [Forging_Press]
+    model_algorithm: "Rank comparison of the last 15 days of strokes vs a healthy July reference: slower in >=57% WATCH, >=67% WARNING, >=74% CRITICAL"
+    alarm_category: ANALYTICAL
+    subsystems: [hydraulic]
+    kb_status: draft
+    has_kb: false
+  PAINT_STARTUP:
+    id: 27
+    display_name: "Paint Startup Time Monitoring"
+    alarm_names: ["Paint Startup Time Monitoring"]
+    image_prefix: null
+    pipeline: glue
+    machine_types: [Paint_Oven]
+    model_algorithm: "Rules on cold-start warm-up: ALARM when early zones wait >30 zone-minutes for the slowest zone; REVIEW when a zone is >5 min slower than its prior-week mean"
+    alarm_category: ANALYTICAL
+    subsystems: [burner, oven_zone]
+    kb_status: draft
+    has_kb: false
+  SHUTTLE_CYL:
+    id: 30
+    display_name: "Shuttle Cylinder Monitoring"
+    alarm_names: ["Shuttle Cylinder Actuation Time Monitoring", "Shuttle cylinder actuation time monitoring"]
+    image_prefix: null
+    pipeline: glue
+    machine_types: [Conveyor_PLC]
+    model_algorithm: "Rules per cylinder: ALARM on any stroke >=3 s; REVIEW when >25% of strokes exceed 150% of baseline or the day mean is >0.5 s above baseline"
+    alarm_category: ANALYTICAL
+    subsystems: [pneumatic_cylinder]
+    kb_status: draft
+    has_kb: false
+  SHUTTLE_MOTOR:
+    id: 29
+    display_name: "Shuttle Motor Health Monitoring"
+    alarm_names: ["Shuttle Motor Health Monitoring"]
+    image_prefix: null
+    pipeline: glue
+    machine_types: [Conveyor_PLC]
+    model_algorithm: "RBF SVR of expected servo torque per axis (Extra Trees cross-check); ALARM when the day's extra torque is >=3 training SD from normal and both models agree"
+    alarm_category: ANALYTICAL
+    subsystems: [servo]
+    kb_status: draft
+    has_kb: false

@@ -1,0 +1,1 @@
+# Old hand-written SHM KB, replaced 2026-12-14. It stated a 35-40% threshold and LightGBM; the deployed code uses a linear SVR and >10% for 5 hours. See _research/raw/modelops_kb/out/SHM/facts.json doc_vs_code_conflicts.

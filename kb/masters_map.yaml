@@ -1,0 +1,93 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Which rows of the Augmaint masters belong to an alarm's use case
+# ─────────────────────────────────────────────────────────────────────────────
+# Read by masters_context.py. Keys are the subsystems in kb_manifest.yaml.
+#   threshold_elements  : substrings matched (case-insensitive) against Threshold Master "Element"
+#                         (and "Parameter Display Name")
+#   lifecycle_families  : substrings matched against Life Cycle Master "Component Family"
+#                         (and "Component Name")
+# Values come from the distinct Element / Component Family values in PROD (2026-12-14,
+# _research/raw/masters/db/p4_elements.csv, p4_families.csv). The grouping itself is
+# engineering judgement: review with the maintenance team and extend as needed.
+# Life Cycle Master = MASTER tab "Lifecycle Master" (public.iot_clm_component_master,
+# available_in_current_master). CLM runtime status tables are a separate module and are
+# not used here.
+# ─────────────────────────────────────────────────────────────────────────────
+version: "1.0"
+basis: engineering_judgement
+subsystems:
+  spindle:
+    threshold_elements: [SPINDLE, SPM AMPLIFIER, PSM]
+    lifecycle_families: [SPINDLE, ROTARY UNION, DRAW BAR]
+  servo:
+    threshold_elements: [SERVO, ENCODER, PULSE CODER, SEPARATE DETECTOR, INDUCTOSYN, AXIS]
+    lifecycle_families: [AXIS, SERVO, LINEAR SCALE, BALL SCREW, LM GUIDE, TIMING BELT, COUPLING]
+  atc:
+    threshold_elements: [ATC, MAGAZINE]
+    lifecycle_families: [ATC, MAGAZINE, GRIPPER, TOOL CHANGER, CYCLO]
+  coolant:
+    threshold_elements: [COOLANT]
+    lifecycle_families: [COOLANT, JET PUMP]
+  lubrication:
+    threshold_elements: [LUB]
+    lifecycle_families: [LUBRICATION, GREASE]
+  traverse_axis:
+    threshold_elements: [SERVO, AXIS, ENCODER]
+    lifecycle_families: [AXIS, GANTRY, CARRIAGE, RACK, PINION, LM GUIDE, REDUCER]
+  encoder:
+    threshold_elements: [ENCODER, PULSE CODER]
+    lifecycle_families: [ENCODER, LINEAR SCALE]
+  gripper:
+    threshold_elements: [GRIPPER]
+    lifecycle_families: [GRIPPER, CLAMP]
+  arm:
+    threshold_elements: [ROBOT, SERVO, REDUCER]
+    lifecycle_families: [REDUCER, ROBOT, J1, J2, J3, J4, J5, J6, CABLE]
+  joint:
+    threshold_elements: [ROBOT, SERVO, REDUCER]
+    lifecycle_families: [REDUCER, ROBOT, BEARING, CABLE]
+  controller:
+    threshold_elements: [CNC, CONTROLLER, BATTERY]
+    lifecycle_families: [BATTERY, PLC, ELECTRICAL PANEL]
+  hydraulic:
+    threshold_elements: [HYDRAULIC, PRESSURE, PUMP, ACC]
+    lifecycle_families: [HYDRAULIC, HYD POWER PACK, PUMP, HOSE, ACCUMULATOR, VALVE]
+  accumulator:
+    threshold_elements: [ACC, PRESSURE]
+    lifecycle_families: [ACCUMULATOR, ACC]
+  tiebar:
+    threshold_elements: [DIE, LOCK, TIE]
+    lifecycle_families: [TIE BAR, TIEBAR, DIE LOCK]
+  vacuum:
+    threshold_elements: [VACUUM]
+    lifecycle_families: [VACUUM, FILTER]
+  ladle:
+    threshold_elements: [LADLE, METAL]
+    lifecycle_families: [LADLE, CUP, ARM]
+  door:
+    threshold_elements: [DOOR, TIMER]
+    lifecycle_families: [DOOR, CYLINDER, VALVE, CHAIN]
+  cooling:
+    threshold_elements: [WATER, COOLING, TEMPERATURE]
+    lifecycle_families: [COOLING, WATER, CHILLER]
+  heater:
+    threshold_elements: [HEATER, TEMPERATURE, RTD, THERMOCOUPLE]
+    lifecycle_families: [HEATER, THERMOCOUPLE, BURNER]
+  motor:
+    threshold_elements: [MOTOR, VFD, CURRENT]
+    lifecycle_families: [MOTOR, BEARING, COUPLING, VFD]
+  pneumatic_cylinder:
+    threshold_elements: [CYLINDER, PNEUMATIC, TIMER]
+    lifecycle_families: [CYLINDER, SOLENOID, SOLONOID, VALVE, PNEUMATIC, SEAL]
+  proximity_sensor:
+    threshold_elements: [PROXIMITY, SENSOR]
+    lifecycle_families: [PROXIMITY, READ SWITCH, PHOTO SENSOR, SENSOR]
+  burner:
+    threshold_elements: [BURNER, TEMPERATURE]
+    lifecycle_families: [BURNER, BLOWER, IGNITION]
+  oven_zone:
+    threshold_elements: [TEMPERATURE, OVEN]
+    lifecycle_families: [OVEN, BLOWER, FAN]
+  filling:
+    threshold_elements: [FILL, PRESSURE]
+    lifecycle_families: [FILLING, NOZZLE, VALVE]

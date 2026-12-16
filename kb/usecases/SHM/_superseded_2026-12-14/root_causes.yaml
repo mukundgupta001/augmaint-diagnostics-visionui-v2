@@ -1,0 +1,68 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# SHM — Common root causes (plain language). NO parts/inventory data.
+# ─────────────────────────────────────────────────────────────────────────────
+
+usecase_id: SHM
+
+causes:
+  - id: 1
+    cause: "Worn spindle bearings"
+    how_it_shows: "Load stays 40-70% above predicted and gets worse over days."
+    how_to_verify: "Rotate the spindle by hand and feel for roughness. Check the grease for metal particles."
+    how_to_fix: "Replace the front and rear bearings."
+    downtime_hours: 4
+    past_example: "FCB-290: rear side bearing was tight, spindle replaced, saved 240 min."
+
+  - id: 2
+    cause: "Not enough lubrication"
+    how_it_shows: "Load rises gradually over weeks and the temperature also rises."
+    how_to_verify: "Check the grease level and condition. Check the auto-lubrication system."
+    how_to_fix: "Re-grease the bearings. Repair the auto-lube line if it is blocked."
+    downtime_hours: 1
+
+  - id: 3
+    cause: "Tool holder contamination"
+    how_it_shows: "Load spikes during tool changes with an inconsistent pattern."
+    how_to_verify: "Inspect the taper surface for chips, scoring, or rust."
+    how_to_fix: "Clean the taper and tool holder. Check the drawbar pull force."
+    downtime_hours: 0.5
+
+  - id: 4
+    cause: "Cooling failure (thermal runaway)"
+    how_it_shows: "Temperature rises abnormally and the load follows the temperature."
+    how_to_verify: "Check the coolant level, flow rate, and chiller operation."
+    how_to_fix: "Restore cooling. Clean the coolant passages."
+    downtime_hours: 1
+
+  - id: 5
+    cause: "Tight rear-side bearing"
+    how_it_shows: "Load spike appears suddenly and does not go away."
+    how_to_verify: "Hand rotation test shows a distinct tight spot or resistance."
+    how_to_fix: "Replace the rear bearing set."
+    downtime_hours: 6
+    past_example: "FCB-290 matched this pattern exactly."
+
+# What happens if the alarm is ignored - used for the risk section of the report
+risk_if_ignored: |
+  Stage 1 (now to 1 week): load keeps rising, surface finish quality drops.
+  Stage 2 (1-2 weeks): bearings overheat, thermal runaway begins.
+  Stage 3 (failure): spindle seizes during a cycle - unplanned stoppage of 4-8
+  hours, plus possible damage to the workpiece and tooling.
+
+# Preventive tasks that would have caught this early (paired with MSIL specs)
+preventive_maintenance:
+  - task: "Check spindle lubrication level"
+    frequency: "Weekly"
+    msil_spec: 169
+  - task: "Clean or replace the spindle lube filter"
+    frequency: "Monthly"
+    msil_spec: 191
+  - task: "Check spindle air curtain flow"
+    frequency: "Quarterly"
+    msil_spec: 87
+  - task: "Spindle bearing inspection (hand rotation test)"
+    frequency: "Quarterly"
+    msil_spec: null
+  - task: "Measure motor insulation"
+    frequency: "Monthly"
+    msil_spec: 137

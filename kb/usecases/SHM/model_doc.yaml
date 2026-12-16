@@ -1,0 +1,130 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Spindle Health Monitoring (SHM) — Model documentation
+# GENERATED from code + data + team document (repo MSIL-Analytics-ACE/de-iot-augmaint-shm at ba3bcdb,
+# AWS DEV read calls, inferencing_data.csv of 2026-12-08, approved model v10, 3 real alarm pictures,
+# DB snapshots 2026-12-08, SHM.pdf). Source facts: _research/raw/modelops_kb/out/SHM/facts.json
+# Replaces the hand-written model_doc.yaml, which is wrong (LightGBM, 35-40 % limit, FCB-290 example).
+# REVIEW REQUIRED. Still needs a process engineer to confirm:
+#   - whether 10 % above the expected load for 5 production hours is a sensible limit per machine type
+#     (several machines sit above 10 % all week, e.g. LCB_80 at about 66 %)
+#   - which part programs / jobs make the load change without a fault (the model does not know the program)
+#   - why many SHM alarms were closed by replacing magazine gripper parts or the magazine cyclo drive
+#   - the time zone of the times shown on the picture (data files suggest UTC)
+#   - the checking steps and causes marked engineering_judgement
+# Language: plain English (audience = line technicians, engineers, management)
+# ─────────────────────────────────────────────────────────────────────────────
+
+usecase_id: SHM
+display_name: "Spindle Health Monitoring"
+image_prefix: "SHM"   # e.g. "SHM_LCH_50A_2026-12-07 09:57:09.500000_anomaly.png"
+model_algorithm: "One prediction model per machine: straight-line support vector regression on scaled inputs (MinMaxScaler + SVR with linear kernel)"
+model_accuracy: "Approved model set v10 (2026-10-01): R-squared 0.59 over all machines' test cycles. On December 2026 cycles it ranged from -4.5 to 0.78 on 7 machines checked (below 0 on 4 of them)."
+target_parameter: "SpindleLoad_0_path1_mean = average spindle load (%) of one machining cycle"
+alarm_threshold_pct: 10            # actual hourly load more than 10 % above the expected load
+alarm_persistence_hours: 5         # 5 production hours in a row
+basis: code
+
+what_this_monitors: >
+  The main spindle of Fanuc CNC machining centres (for example LCH, LCB, LCR, TCH lines in Gurgaon
+  Powertrain and CR01 in Kharkhoda). For every machining cycle it checks whether the spindle needed more
+  load than this machine normally needs for similar cycles. A spindle that has to work harder than normal
+  can point to bearing, lubrication, tool or clamping problems.
+
+how_it_works: >
+  Once a day at 06:00 the system reads the last 7 days of controller data of each machine (one reading
+  every half second). It splits the data into cycles: a cycle starts each time the machine goes into
+  automatic operation. For each cycle it works out the average spindle load and a few other values: how
+  much the spindle load and speed varied, the average spindle speed, the average load of two feed axes,
+  and how much one axis motor temperature and two axis position errors varied. A model trained on about
+  60 days of the same machine's earlier cycles uses these values to say what the average spindle load
+  should have been. Cycles are then averaged per hour and the actual load is compared with the expected
+  load.
+
+alarm_trigger: >
+  For each hour with production: difference = (actual average load - expected load) / actual load x 100.
+  When this difference is above 10 % for 5 production hours in a row, the 5th hour and every following hour
+  that stays above 10 % are marked (red dots). Hours without production are skipped, so a run can continue
+  across a night or a weekend. Only a load HIGHER than expected counts; a load lower than expected never
+  raises this alarm. One alarm is saved per machine per daily check; start = first red hour, end = last red
+  hour, value = the actual average load in the first red hour. Because every check looks back 7 days, the
+  same problem can be reported again on the next days.
+
+how_to_read_the_chart: |
+  One picture per alarm (12 x 8 inch), title "Spindle Load Time Series with Anomalies".
+  Each point on the x axis is one production hour, labelled "YYYY-MM-DD HH:MM" (the start time of the last
+  cycle in that hour). Points are evenly spaced, so a long stop looks like a normal one-hour step. The
+  picture shows the whole 7 days of that machine, not only the alarm hours.
+
+  TOP GRAPH:
+  - Blue line  = actual spindle load (hourly average of the cycle averages, in %)
+  - Green line = expected spindle load from the machine's model (hourly average)
+  - There are no red dots in the top graph.
+
+  BOTTOM GRAPH:
+  - Orange line = difference in % = (blue - green) / blue x 100. Above 0 = spindle working harder than expected.
+  - Red dots    = hours that raised the alarm (5th and later hour in a row above 10 %).
+  - No limit line is drawn. The limit is 10 %.
+
+  BOTTOM TEXT BOX: says "If the deviation exceeds 40% for a few hours, an anomaly is generated." This is
+  wrong; the system uses 10 % for 5 hours.
+
+  WHAT TO LOOK FOR:
+  - Orange line above 10 % on almost every hour of the 7 days = this machine's model is offset; likely a
+    false alarm (example: LCB_80 stays at about 66 % every day).
+  - Orange line low for days, then a block of hours far above 10 % = something changed in those hours
+    (example: LCH_50A on 2026-12-07, 60-75 % above expected): check what was produced, then the spindle.
+  - Red dots start 4 hours after the orange line first went above 10 %; the real change started earlier.
+  - Negative values (blue below green) are never alarmed.
+
+# Parameters the model uses, in plain terms (all per machining cycle)
+parameters_monitored:
+  - name: SpindleLoad_0_path1 (average per cycle)
+    what_it_measures: "How hard the spindle motor works, % of its rating. This is what the model predicts and checks."
+    normal_behaviour: "Depends on machine and job: median about 20 % on LCH_60A, 28 % on LCH_50A, 8-9 % on LCR_100-3 and TCH_30B, about 4 % on LCB_80 (Dec 2026)"
+  - name: SpindleLoad_0_path1 (variation within the cycle)
+    what_it_measures: "How much the spindle load goes up and down during the cycle"
+    normal_behaviour: "The input with the biggest influence on the expected load on all machines checked"
+  - name: SpindleSpeed_0_path1 (average and variation)
+    what_it_measures: "Spindle speed in rpm during the cycle"
+    normal_behaviour: "Second biggest influence; higher speed -> higher expected load"
+  - name: ServoLoad_0_path1 and ServoLoad_2_path1 (average)
+    what_it_measures: "Load of two feed-axis motors (axis index 0 and 2)"
+    normal_behaviour: "Small influence"
+  - name: ServoTemp_2_path1 (variation)
+    what_it_measures: "How much the temperature of feed-axis motor 2 changes during the cycle (this is NOT the spindle temperature)"
+    normal_behaviour: "Almost no influence"
+  - name: ServoError_1_path1 and ServoError_2_path1 (variation)
+    what_it_measures: "How much the position error of two feed axes varies"
+    normal_behaviour: "Almost no influence"
+  - name: OPERATE
+    what_it_measures: "Machine in automatic operation; used only to cut the data into cycles"
+    normal_behaviour: "Cycle time 70-340 s typical (median per machine)"
+  # NOT used by the model although the team document lists them: SpindleTemp_0, ServoCurrent_0/1/2,
+  # ServoError_0, DaysSinceLastRepair.
+
+# Typical values seen in the data (inferencing_data.csv of 2026-12-08, approved model v10)
+typical_values:
+  LCH_60A: "683 cycles; actual vs expected per hour median +8.9 %; 18 of 46 hours above 10 %; 1 hour alarmed (2026-12-07 13:58)"
+  LCH_50A: "163 cycles; median +59 %; 10 of 11 hours above 10 %; alarmed 2026-12-07 09:57-12:58"
+  LCR_100-3: "529 cycles; median -4.4 % (model expects more than actual); alarmed 2026-12-04 07:59-08:30"
+  CR01_OP100C: "186 cycles; median +13.7 %; 30 of 39 hours above 10 %; 14 hours alarmed 2026-12-03 23:55 to 2026-12-07 04:49"
+  TCH_30B: "861 cycles; median +7.0 %; 23 of 77 hours above 10 %; alarmed 2026-12-02 19:57-21:56"
+  LCB_80: "374 cycles; median +66.6 %; every hour above 10 %; 11 hours alarmed (permanent offset)"
+  basis: data
+
+# The single most useful diagnostic relationship for this model
+key_relationship: >
+  The expected load comes mostly from how much the spindle load varies in the cycle and from the spindle
+  speed. So the alarm means: "for cycles that look like this (speed, load variation), the average load is
+  more than 10 % higher than this machine used to need in its training period". A different part program
+  or job mix changes this without any fault, so first check what was produced in the red hours. If the
+  same job on the same tools needs more spindle load than before, suspect cutting tools, lubrication,
+  bearings or clamping. The model does not use spindle temperature or motor current.
+  (basis: code + data; the cause list is engineering_judgement)
+
+# A confirmed past case to anchor the diagnosis
+historical_example: >
+  No single case with machine and date is recorded in the evidence. Database comments on SHM alarms
+  (all time, 2026-12-08) include "Spindle replaced" (7 alarms), "Spindle Jam, Replaced" (5), magazine
+  gripper pad / spring / cyclo drive replaced or overhauled (46), "vibration report ok" (2), and about 210
+  "No abnormality found" marked as false alarm out of 1086 commented alarms.

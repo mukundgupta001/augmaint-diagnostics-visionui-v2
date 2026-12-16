@@ -73,8 +73,12 @@ class Config:
         "Claude 3 Haiku (fast)":       "apac.anthropic.claude-3-haiku-20240307-v1:0",
         "Claude 3 Opus (deep)":        "apac.anthropic.claude-3-opus-20240229-v1:0",
     }
-    TEMPERATURE  = 0.2
-    MAX_TOKENS   = 1500
+    # Claude Opus 5 / 5.5 reject `temperature` ("deprecated for this model"); leave BEDROCK_TEMPERATURE
+    # empty for them. Older models (3.x) accept it.
+    TEMPERATURE  = float(os.getenv("BEDROCK_TEMPERATURE")) if os.getenv("BEDROCK_TEMPERATURE") else None
+    MAX_TOKENS   = int(os.getenv("BEDROCK_MAX_TOKENS", "16000"))  # room for thinking + the multi-audience RCA
+    # Optional SSO profile for Bedrock (e.g. the sandbox account) instead of the ACCOUNT_B_* keys
+    BEDROCK_PROFILE = os.getenv("BEDROCK_PROFILE") or None
 
     # ── S3 Bucket A — Alarm reports / telemetry ────────────────────────────────
     BUCKET_A             = os.getenv("BUCKET_A", "de-iot-prod-s3-augmaint-kepware-augmaint")
@@ -92,219 +96,23 @@ class Config:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Alarm display-name + acronym maps
+# Knowledge Base (v3) — structured KB via kb_manager.py
 # ──────────────────────────────────────────────────────────────────────────────
-ALARM_ACRONYM_MAP: dict[str, str] = {
-    "atc gearbox monitoring alarm":    "AGM",
-    "gearbox":                         "AGM",
-    "spindle alignment":               "SAM",
-    "spindle health monitoring alarm": "SHM",
-    "spindle insulation alarm":        "SIA",
-    "washing axis health alarm":       "WAH",
-    "gantry health monitoring":        "GHM",
-    "axis health":                     "AHM",
-    "analytical":                      "ANALYTICAL",
-}
-
-ALARM_DISPLAY_MAP: dict[str, str] = {
-    "AGM":        "ATC Gearbox Monitoring Alarm",
-    "SAM":        "Spindle Alignment",
-    "SHM":        "Spindle Health Monitoring Alarm",
-    "SIA":        "Spindle Insulation Alarm",
-    "WAH":        "Washing Axis Health Alarm",
-    "GHM":        "Gantry Health Monitoring",
-    "AHM":        "Axis Health Monitoring",
-    "ANALYTICAL": "ANALYTICAL",
-}
-
-ALARM_PDF_MAP: dict[str, str] = {
-    "AGM": "Gearbox_Monitoring.pdf",
-    "SAM": "Spindle_Alignment_KB.pdf",
-    "SHM": "SHM.pdf",
-    "SIA": "SHM.pdf",
-    "WAH": "AHM.pdf",
-    "GHM": "Gantry_Health_Monitoring.pdf",
-    "AHM": "AHM.pdf",
-}
+# The old hardcoded alarm maps and KnowledgeBasePDFLoader have been replaced by
+# the file-based KB in kb/ (see kb_manager.py). We import the alarm helper
+# functions from there so every existing caller keeps working unchanged.
+from kb_manager import (
+    KBManifest,
+    KBLoaderV2,
+    KBContext,
+    get_manifest,
+    get_alarm_acronym,
+    get_alarm_display_name,
+    get_alarm_pdf,
+)
+from cross_alarm import CrossAlarmCorrelator, CorrelatedAlarms
 
 
-def get_alarm_acronym(alarm_string: str) -> str:
-    key = str(alarm_string).strip().lower()
-    for map_key, acronym in ALARM_ACRONYM_MAP.items():
-        if map_key in key or key in map_key:
-            return acronym
-    words = key.replace("_", " ").replace("-", " ").split()
-    return "".join(w[0].upper() for w in words if w)[:6] or "UNK"
-
-
-def get_alarm_display_name(alarm_raw: str) -> str:
-    acronym = get_alarm_acronym(alarm_raw)
-    return ALARM_DISPLAY_MAP.get(acronym, str(alarm_raw).strip())
-
-
-def get_alarm_pdf(alarm_raw: str) -> Optional[str]:
-    acronym = get_alarm_acronym(alarm_raw)
-    return ALARM_PDF_MAP.get(acronym)
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Knowledge-Base PDF Loader  (embedded fallback content — up to Common Root Causes)
-# ──────────────────────────────────f────────────────────────────────────────────
-class KnowledgeBasePDFLoader:
-    """
-    Tries to read from ./kb/<pdf> on disk first.
-    Falls back to rich embedded content (trimmed to COMMON ROOT CAUSES section).
-    """
-
-    KB_DIR = Path("./kb")
-
-    _FALLBACK_CONTENT: dict[str, str] = {
-
-        "Gantry_Health_Monitoring.pdf": (
-            "GANTRY HEALTH MONITORING (GHM) — DIAGNOSTIC GUIDE\n\n"
-            "System: ML-Based Anomaly Detection for CNC Gantry Traverse Axis Motor\n"
-            "Algorithm: Isolation Forest (unsupervised anomaly detection)\n\n"
-            "KEY PARAMETERS MONITORED:\n"
-            "- Absolute Position of Axis (AbsPos)\n"
-            "- Pulse Coder Temperature\n"
-            "- Servo Current\n"
-            "- Servo Load\n"
-            "- Servo Speed\n\n"
-            "ANOMALY DETECTION LOGIC:\n"
-            "- Model flags anomaly if daily outlier % > 1.5%\n"
-            "- Scatter plot: Servo Load vs AbsPosition (red = anomaly, blue = normal)\n"
-            "- Warning threshold: 1.5% of daily readings classified as anomalous\n\n"
-            "COMMON ROOT CAUSES:\n"
-            "1. Erratic motion / servo faults — check servo drive parameters, encoder feedback\n"
-            "2. Temperature-induced drift — inspect cooling system, check pulse coder temps\n"
-            "3. Mechanical binding — inspect ball screw, linear guides for contamination\n"
-            "4. Servo load spikes — check counterbalance, lubrication on traverse axis\n"
-        ),
-
-        "SHM.pdf": (
-            "SPINDLE HEALTH MONITORING (SHM) — DIAGNOSTIC GUIDE\n\n"
-            "System: ML-Based Spindle Health Monitoring for CNC Machines\n"
-            "Algorithm: LightGBM Regressor (predicts Spindle Load; alarm if deviation >35-40%)\n\n"
-            "KEY PARAMETERS MONITORED:\n"
-            "- SpindleLoad_0 (primary target)\n"
-            "- SpindleSpeed_0\n"
-            "- SpindleTemp_0\n"
-            "- ServoCurrent_0, ServoCurrent_1, ServoCurrent_2\n"
-            "- ServoError_0, ServoError_1, ServoError_2\n"
-            "- DaysSinceLastRepair\n\n"
-            "ANOMALY DETECTION LOGIC:\n"
-            "- Model predicts expected SpindleLoad; alarm triggered if deviation > 35-40%\n"
-            "- Time-series chart: Actual vs Predicted Spindle Load plotted continuously\n"
-            "- High deviation for several hours = analytical alarm generated\n\n"
-            "COMMON ROOT CAUSES:\n"
-            "1. Bearing wear — spindle load rises abnormally between auto cycles\n"
-            "2. Inadequate lubrication — causes increased friction, higher current draw\n"
-            "3. Tool holder contamination — improper clamping causes load irregularity\n"
-            "4. Thermal runaway — cooling failure causes temperature-related load drift\n"
-            "5. Tight bearing (rear side) — direct cause of extended downtime\n"
-        ),
-
-        "AHM.pdf": (
-            "AXIS HEALTH MONITORING (AHM) — DIAGNOSTIC GUIDE\n\n"
-            "System: ML-Based Servo Axis Health Monitoring for CNC Machines\n"
-            "Algorithm: XGBoost Linear Regressor (predicts ServoLoad_mean; R² = 0.950)\n\n"
-            "KEY PARAMETERS MONITORED:\n"
-            "- ServoLoad_0 (primary target — mean, max, variance)\n"
-            "- ServoCurrentPer_0 (strongest predictor)\n"
-            "- ServoSpeed_0\n"
-            "- PulseCoderTemp_0\n"
-            "- ServoTemp_0\n"
-            "- ServoLeakResistData_0 (electrical insulation health)\n"
-            "- SpindleLoad_0, SpindleTemp_0\n\n"
-            "ANOMALY DETECTION LOGIC:\n"
-            "- Model predicts expected ServoLoad_mean; alarm if error outside ±0.5 range\n"
-            "- ServoLeakResistData = 0 → immediate insulation fault flag\n\n"
-            "COMMON ROOT CAUSES:\n"
-            "1. Ball screw wear — increased servo current and load at specific positions\n"
-            "2. Guide rail contamination — coolant/chip ingress causes mechanical binding\n"
-            "3. Motor winding degradation — ServoLeakResistData drops toward 0\n"
-            "4. Bearing degradation — high ServoCurrentPer spikes > 25% of max\n"
-            "5. Mechanical misalignment — heteroscedastic load pattern in speed plot\n"
-        ),
-
-        "Gearbox_Monitoring.pdf": (
-            "ATC GEARBOX MONITORING (AGM) — DIAGNOSTIC GUIDE\n\n"
-            "System: Predictive Health Monitoring of ATC Gearbox in CNC Machines\n"
-            "Algorithm: Polynomial Regression (degree=12) on ServoLoad vs AbsPos\n\n"
-            "KEY PARAMETERS MONITORED:\n"
-            "- ServoLoad_4 (ATC axis servo load — primary signal)\n"
-            "- AbsPos_4 (ATC arm absolute angular position 0°–360°)\n"
-            "- Servo current and speed of ATC axis\n\n"
-            "ATC OPERATIONAL ZONES:\n"
-            "Zone 1 (0–55°):    High speed, free movement — LOW load expected\n"
-            "Zone 2 (55–95°):   Medium speed, TOOL REMOVAL — high load zone\n"
-            "Zone 3 (95–250°):  High speed, free traverse — LOW load expected\n"
-            "Zone 4 (250–303°): Medium speed, TOOL INSERTION — high load zone\n"
-            "Zone 5 (303–360°): High speed, return to home — LOW load expected\n\n"
-            "ANOMALY DETECTION LOGIC:\n"
-            "- Alarm triggered when zone-wise deviation > ±25% from healthy baseline curve\n"
-            "- 25% threshold validated against wear studies: >25% = irreversible gear damage\n"
-            "- Zone 4 and Zone 2 deviations are most critical (tool engagement phases)\n"
-            "- Red scatter points on plot = anomalous load events per cycle\n\n"
-            "COMMON ROOT CAUSES (from deviation zone analysis):\n"
-            "1. Zone 2/4 high deviation — tool engagement wear, gripper spring fatigue\n"
-            "2. Zone 1/3/5 high deviation — cam mechanism wear, backlash in ATC drive\n"
-            "3. Suppressed load curve — tool holder contamination, grip force reduction\n"
-            "4. Load amplification at specific angles — gear tooth wear, misalignment\n"
-            "5. Consistent deviation across all zones — gearbox oil degradation\n"
-        ),
-    }
-
-    def __init__(self):
-        self._cache: dict[str, str] = {}
-
-    def load(self, alarm_raw: str) -> str:
-        pdf_name = get_alarm_pdf(alarm_raw)
-        if not pdf_name:
-            return ""
-        if pdf_name in self._cache:
-            return self._cache[pdf_name]
-
-        # 1. Try local ./kb/ directory
-        pdf_path = self.KB_DIR / pdf_name
-        if pdf_path.exists():
-            try:
-                text = self._extract_pdf(pdf_path)
-                self._cache[pdf_name] = text
-                return text
-            except Exception as e:
-                logger.warning("PDF read failed (%s): %s — using embedded fallback", pdf_name, e)
-
-        # 2. Embedded fallback
-        text = self._FALLBACK_CONTENT.get(pdf_name, "")
-        if text:
-            logger.info("Using embedded KB for %s", pdf_name)
-        else:
-            logger.warning("No KB content for %s", pdf_name)
-        self._cache[pdf_name] = text
-        return text
-
-    @staticmethod
-    def _extract_pdf(path: Path) -> str:
-        try:
-            import pdfplumber  # type: ignore
-            parts = []
-            with pdfplumber.open(str(path)) as pdf:
-                for page in pdf.pages:
-                    t = page.extract_text()
-                    if t:
-                        parts.append(t)
-            return "\n".join(parts)[:8000]
-        except ImportError:
-            pass
-        try:
-            import PyPDF2  # type: ignore
-            with open(path, "rb") as fh:
-                reader = PyPDF2.PdfReader(fh)
-                return "\n".join(p.extract_text() or "" for p in reader.pages)[:8000]
-        except ImportError:
-            pass
-        raise RuntimeError("No PDF library available (pdfplumber / PyPDF2)")
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -318,6 +126,22 @@ def sanitize_timestamp_for_filename(ts_value) -> str:
     else:
         raw = str(ts_value).strip()
     return raw.strip().replace("T", "_").replace(" ", "_").replace(":", "-")
+
+
+def _inference_config(max_tokens, temperature) -> dict:
+    """Bedrock inferenceConfig; temperature only when set (Opus 5.x rejects it)."""
+    cfg = {"maxTokens": int(max_tokens)}
+    if temperature is not None:
+        cfg["temperature"] = float(temperature)
+    return cfg
+
+
+def _response_text(response: dict) -> str:
+    """Join every text block of a Converse reply (newer models may return non-text blocks first)."""
+    blocks = response["output"]["message"]["content"]
+    text = "\n".join(b["text"] for b in blocks if "text" in b).strip()
+    text = re.sub(r"^```(?:json)?\s*", "", text)
+    return re.sub(r"\s*```$", "", text)
 
 
 def build_anomaly_png_key(alarm_acronym: str, machine_id: str, raw_timestamp_value) -> str:
@@ -711,43 +535,67 @@ class DiagnosticDashboard:
 # ──────────────────────────────────────────────────────────────────────────────
 class BedrockVisionRCA:
     """
-    Sends anomaly image + KB text to AWS Bedrock Claude and returns a structured RCA dict.
-    Accepts optional runtime overrides for model_id, temperature, max_tokens.
+    Sends anomaly image + structured KB context + concurrent-alarm context to
+    AWS Bedrock Claude and returns a plain-language, multi-audience RCA dict.
+
+    KB context comes from KBLoaderV2 (kb_manager.py) - machine info + use-case
+    model documentation + relevant MSIL standards, all in simple English.
     """
 
+    # Plain-language system prompt. Audience = line technicians and management,
+    # so NO ML jargon, NO statistics-speak. Short, direct, machine-shop language.
     SYSTEM_PROMPT = (
-        "You are an expert industrial maintenance engineer specializing in "
-        "CNC machining centers at a high-volume manufacturing plant in Gurgaon, India. "
-        "Your task is to perform a comprehensive Root Cause Analysis (RCA) on machine anomalies.\n\n"
-        "You will be provided with an anomaly image, historical Knowledge Base (KB) text. "
-        "Analyze these inputs to generate a complete diagnostic paragraph.\n\n"
-        "FOCUS AREAS:\n"
-        "1. State Explanation: Assess the machine's complete operational state, factoring in its specific shop floor context and current metadata parameters.\n"
-        "2. Alarm Curation: Detail exactly how and why the current alarm was generated. Evaluate the sensor data, threshold breaches, and sequence of events that curated this alert.\n"
-        "3. Root Cause Diagnosis: Cross-reference the visual evidence from the anomaly image with the KB text and metadata to determine exactly what is mechanically or electrically failing.\n\n"
-        "OUTPUT FORMAT:\n"
-        "You must return ONLY a valid, raw JSON object matching the exact structure below. "
-        "Do not include markdown fences (e.g., ```json), backticks, or any conversational text. "
+        "You are a senior maintenance engineer at a car manufacturing plant. "
+        "You explain machine problems in SIMPLE, PLAIN ENGLISH so that a line "
+        "technician who is not technical can understand and act on it.\n\n"
+        "RULES FOR YOUR LANGUAGE:\n"
+        "- Use short, clear sentences. No machine-learning jargon.\n"
+        "- Do NOT say words like 'LightGBM', 'regression', 'feature vector', "
+        "'R-squared', 'ensemble', 'deviation percentile'. Instead say things like "
+        "'the system expected', 'the spindle is working harder than normal', "
+        "'the bearing may be worn'.\n"
+        "- Talk about the machine, not the math.\n"
+        "- Be specific and practical. Say exactly what to check and what to do.\n\n"
+        "You are given: an anomaly chart image, a knowledge base describing how "
+        "the monitoring system works and what to check, any other alarms active "
+        "on the same machine, and the alarm details.\n\n"
+        "Return ONLY a valid raw JSON object (no markdown fences, no backticks, "
+        "no extra text) with EXACTLY these keys:\n"
         "{\n"
-        '  "shop_context": "Briefly explain the machine environment and operational phase.",\n'
-        '  "state_explanation": "Extensive summary of the current machine state, specific zone anomalies, and telemetry data deviations. (Minimum 4-5 sentences)",\n'
-        '  "alarm_curation_analysis": "Thorough breakdown of the algorithmic or physical triggers that curated the specific alarm, including severity justification. (Minimum 4-5 sentences)",\n'
-        '  "identified_root_cause": "The exact mechanical, electrical, or software failure. Explain the physics of the failure, why it happened now, and how the visual/textual evidence proves this conclusion. This MUST be a deep, analytical paragraph of at least 4 to 5 lines.",\n'
-        '  "immediate_remediation": ["step 1", "step 2"]\n'
+        '  "for_management_summary": "One or two plain sentences a manager can read: what is wrong, how urgent, what is the risk.",\n'
+        '  "priority_score": <integer 1-10, 10 = most urgent>,\n'
+        '  "what_happened": "Plain-English description of what the machine is doing wrong.",\n'
+        '  "why_alarm_raised": "Plain-English reason the alarm was raised (what the system expected vs what actually happened).",\n'
+        '  "what_went_wrong": "The most likely cause, in plain words. Explain simply why you think so.",\n'
+        '  "chart_explanation": "Plain-English guide to reading the chart image (what the lines and dots mean and what they show here).",\n'
+        '  "what_happens_if_not_fixed": "Plain-English consequences if this is ignored.",\n'
+        '  "how_model_detected": "Plain-English, one short paragraph: how the monitoring system noticed this. No jargon.",\n'
+        '  "visual_evidence": ["short plain observations from the chart"],\n'
+        '  "cross_alarm_note": "If other alarms are active on this machine, explain in plain words whether they are related. If none, say so.",\n'
+        '  "what_to_do_now": [ {"step": 1, "action": "plain instruction", "tool": "tool needed", "time_minutes": <number>} ],\n'
+        '  "preventive_maintenance": [ {"task": "plain task", "frequency": "e.g. Weekly"} ],\n'
+        '  "safety_reminders": ["plain safety points"],\n'
+        '  "severity": "CRITICAL | HIGH | MEDIUM | LOW",\n'
+        '  "confidence": "e.g. 85%",\n'
+        '  "estimated_downtime_hours": <number>,\n'
+        '  "failure_mode": "short plain label for the fault"\n'
         "}"
     )
 
-    def __init__(self, cfg: Config):
+    def __init__(self, cfg: Config, kb_loader: Optional[KBLoaderV2] = None):
         self.cfg = cfg
-        session = boto3.Session(
-            aws_access_key_id     = cfg.ACC_B_KEY,
-            aws_secret_access_key = cfg.ACC_B_SECRET,
-            aws_session_token     = None,
-            region_name           = cfg.AWS_REGION,
-        )
+        if getattr(cfg, "BEDROCK_PROFILE", None):
+            session = boto3.Session(profile_name=cfg.BEDROCK_PROFILE, region_name=cfg.AWS_REGION)
+        else:
+            session = boto3.Session(
+                aws_access_key_id     = cfg.ACC_B_KEY,
+                aws_secret_access_key = cfg.ACC_B_SECRET,
+                aws_session_token     = None,
+                region_name           = cfg.AWS_REGION,
+            )
         self.client    = session.client("bedrock-runtime")
         self.model_id  = cfg.BEDROCK_MODEL_ID
-        self.kb_loader = KnowledgeBasePDFLoader()
+        self.kb_loader = kb_loader or KBLoaderV2(get_manifest())
         logger.info("Bedrock RCA client ready (model=%s, region=%s, key=%s)",
                     self.model_id, cfg.AWS_REGION, (cfg.ACC_B_KEY or "")[:8])
 
@@ -756,37 +604,25 @@ class BedrockVisionRCA:
         image.save(buf, format="PNG")
         return buf.getvalue()
 
-    def _build_prompt(self, machine_id, alarm_ts, error_code,
-                      alarm_count, plant, date, kb_text) -> str:
-        alarm_display = get_alarm_display_name(error_code)
+    def _build_prompt(self, machine_id, alarm_ts, error_code, alarm_count,
+                      plant, date, kb_ctx: KBContext,
+                      correlated: Optional[CorrelatedAlarms] = None) -> str:
+        alarm_display = kb_ctx.usecase_name or get_alarm_display_name(error_code)
         parts = [
             f"Machine: {machine_id}  |  Plant: {plant}  |  Date: {date}",
-            f"Alarm: {alarm_display} (raw: {error_code})  |  Count: {alarm_count}",
+            f"Alarm: {alarm_display} (raw code: {error_code})  |  Times seen: {alarm_count}",
+            "",
+            "=== KNOWLEDGE BASE (how this monitoring system works + what to check) ===",
+            kb_ctx.to_prompt_sections(max_chars=12000),
             "",
         ]
-        if kb_text:
-            parts += [
-                "--- KNOWLEDGE BASE EXCERPT ---",
-                kb_text[:6000],
-                "--- END KB ---",
-                "",
-            ]
+        if correlated is not None:
+            parts.append(correlated.to_prompt_section())
+            parts.append("")
         parts += [
-            "Analyse the anomaly scatter image above and return ONLY a valid JSON object "
-            "with these exact keys:",
-            "  root_cause_summary   (string — 2-3 sentences referencing image + KB)",
-            "  failure_mode         (string)",
-            "  severity             (CRITICAL | HIGH | MEDIUM | LOW)",
-            "  confidence           (e.g. '87%')",
-            "  visual_evidence      (list of 3-5 observations from the scatter plot)",
-            "  immediate_actions    (list of corrective steps from the KB guide)",
-            "  preventive_maintenance (list of PM tasks with frequencies from KB)",
-            "  estimated_downtime_hours (number)",
-            "  spare_parts_required (list of parts from KB)",
-            "  safety_precautions   (list)",
-            "  kb_source            (PDF filename used, or 'none')",
-            "",
-            "Return ONLY the JSON. No markdown, no extra text.",
+            "Now look at the anomaly chart image and, using the knowledge base above, "
+            "produce the RCA JSON. Remember: PLAIN ENGLISH, no jargon. "
+            "Reference what the chart actually shows. Return ONLY the JSON.",
         ]
         return "\n".join(parts)
 
@@ -799,6 +635,8 @@ class BedrockVisionRCA:
         alarm_count: int = 0,
         plant:       str = "",
         date:        str = "",
+        image_name:  Optional[str]  = None,
+        correlated:  Optional[CorrelatedAlarms] = None,
         model_id:    Optional[str]   = None,
         temperature: Optional[float] = None,
         max_tokens:  Optional[int]   = None,
@@ -807,10 +645,11 @@ class BedrockVisionRCA:
         active_temp  = temperature if temperature is not None else self.cfg.TEMPERATURE
         active_max   = max_tokens  or self.cfg.MAX_TOKENS
 
-        kb_text   = self.kb_loader.load(error_code)
-        kb_source = get_alarm_pdf(error_code) or "none"
+        # Load structured KB context (machine + use-case + standards)
+        kb_ctx    = self.kb_loader.load_context(machine_id, error_code, image_name)
+        kb_source = kb_ctx.kb_source
         prompt    = self._build_prompt(machine_id, alarm_ts, error_code,
-                                       alarm_count, plant, date, kb_text)
+                                       alarm_count, plant, date, kb_ctx, correlated)
         img_bytes = self._image_to_bytes(image)
 
         messages = [{
@@ -822,19 +661,20 @@ class BedrockVisionRCA:
         }]
 
         try:
-            logger.info("Calling Bedrock Converse API (model=%s)…", active_model)
+            logger.info("Calling Bedrock Converse API (model=%s, usecase=%s)...",
+                        active_model, kb_ctx.usecase_id)
             response = self.client.converse(
                 modelId=active_model,
                 system=[{"text": self.SYSTEM_PROMPT}],
                 messages=messages,
-                inferenceConfig={"maxTokens": active_max, "temperature": active_temp},
+                inferenceConfig=_inference_config(active_max, active_temp),
             )
-            raw_text = response["output"]["message"]["content"][0]["text"].strip()
+            raw_text = _response_text(response)
             raw_text = re.sub(r"^```(?:json)?\s*", "", raw_text)
             raw_text = re.sub(r"\s*```$", "", raw_text)
             result   = json.loads(raw_text)
-            result["kb_source"] = kb_source
-            logger.info("Bedrock RCA success.")
+            result = self._enrich(result, kb_ctx, kb_source)
+            logger.info("Bedrock RCA success (usecase=%s).", kb_ctx.usecase_id)
             return result
 
         except ClientError as e:
@@ -842,74 +682,124 @@ class BedrockVisionRCA:
             logger.error("AWS Bedrock ClientError [%s]: %s", ec, e)
             if ec == "AccessDeniedException":
                 note = (
-                    f"Bedrock AccessDeniedException — check:\n"
-                    f"  1. ACCOUNT_B credentials in .env are correct.\n"
-                    f"  2. Model '{active_model}' is enabled in Bedrock console.\n"
-                    f"  3. IAM user has bedrock:InvokeModel permission.\n"
-                    f"Raw: {str(e)[:200]}"
+                    "The AI service could not be reached. Please check the AWS "
+                    "Bedrock access (credentials / model enabled / IAM permission). "
+                    f"Details: {str(e)[:180]}"
                 )
-                return self._fallback_rca(machine_id, error_code, note=note, kb_source=kb_source)
-            return self._fallback_rca(machine_id, error_code,
-                                      note=f"Bedrock error [{ec}]: {str(e)[:200]}",
-                                      kb_source=kb_source)
+                return self._fallback_rca(machine_id, error_code, kb_ctx, note=note)
+            return self._fallback_rca(machine_id, error_code, kb_ctx,
+                                      note=f"AI service error [{ec}]: {str(e)[:180]}")
 
         except Exception as e:
-            # If vision not supported, try text-only
             if "image" in str(e).lower() or "validation" in str(e).lower():
-                logger.warning("Vision call failed — retrying text-only: %s", e)
+                logger.warning("Vision call failed - retrying text-only: %s", e)
                 return self._text_only_fallback(
                     machine_id, alarm_ts, error_code, alarm_count,
-                    plant, date, kb_text, kb_source,
+                    plant, date, kb_ctx, correlated,
                     active_model, active_temp, active_max
                 )
             logger.error("Bedrock call failed: %s", e)
-            return self._fallback_rca(machine_id, error_code,
-                                      note=f"Bedrock error: {str(e)[:200]}",
-                                      kb_source=kb_source)
+            return self._fallback_rca(machine_id, error_code, kb_ctx,
+                                      note=f"AI service error: {str(e)[:180]}")
+
+    def _enrich(self, result: dict, kb_ctx: KBContext, kb_source: str) -> dict:
+        """Attach KB-derived metadata that does not depend on the model output."""
+        if not isinstance(result, dict):
+            result = {"what_went_wrong": str(result)}
+        result.setdefault("kb_source", kb_source)
+        result["kb_status"] = getattr(kb_ctx, "kb_status", "none")
+        result["masters_used"] = getattr(kb_ctx, "masters_used", {})
+        result["model_algorithm"] = kb_ctx.model_algorithm
+        result["usecase"] = kb_ctx.usecase_name
+        result["usecase_id"] = kb_ctx.usecase_id
+        result["machine_type"] = kb_ctx.machine_type
+        result["cluster_id"] = kb_ctx.cluster_id
+        # Standards referenced (for the report's standards-check section)
+        result["standards_referenced"] = [
+            {"id": s.get("id"), "text": s.get("plain_language", "").strip()}
+            for s in (kb_ctx.standards or [])
+        ][:8]
+        return result
 
     def _text_only_fallback(self, machine_id, alarm_ts, error_code, alarm_count,
-                            plant, date, kb_text, kb_source, model_id, temperature, max_tokens) -> dict:
-        prompt   = self._build_prompt(machine_id, alarm_ts, error_code,
-                                      alarm_count, plant, date, kb_text)
+                            plant, date, kb_ctx, correlated,
+                            model_id, temperature, max_tokens) -> dict:
+        prompt = self._build_prompt(machine_id, alarm_ts, error_code,
+                                    alarm_count, plant, date, kb_ctx, correlated)
         messages = [{"role": "user", "content": [{
-            "text": prompt + "\n\n(No image available — analyse from KB and alarm metadata only.)"
+            "text": prompt + "\n\n(No chart image available - analyse from the knowledge base and alarm details only.)"
         }]}]
         try:
             response = self.client.converse(
                 modelId=model_id,
                 system=[{"text": self.SYSTEM_PROMPT}],
                 messages=messages,
-                inferenceConfig={"maxTokens": max_tokens, "temperature": temperature},
+                inferenceConfig=_inference_config(max_tokens, temperature),
             )
-            raw_text = response["output"]["message"]["content"][0]["text"].strip()
+            raw_text = _response_text(response)
             raw_text = re.sub(r"^```(?:json)?\s*", "", raw_text)
             raw_text = re.sub(r"\s*```$", "", raw_text)
             result   = json.loads(raw_text)
-            result["kb_source"] = kb_source
-            return result
+            return self._enrich(result, kb_ctx, kb_ctx.kb_source)
         except Exception as e:
             logger.error("Text-only fallback failed: %s", e)
-            return self._fallback_rca(machine_id, error_code,
-                                      note=f"Bedrock text fallback error: {str(e)[:150]}",
-                                      kb_source=kb_source)
+            return self._fallback_rca(machine_id, error_code, kb_ctx,
+                                      note=f"AI text fallback error: {str(e)[:150]}")
 
     def _fallback_rca(self, machine_id: str, error_code: str,
-                      note: str = "", kb_source: str = "none") -> dict:
+                      kb_ctx: Optional[KBContext] = None, note: str = "") -> dict:
+        """Plain-language templated RCA used when the AI is unavailable."""
+        usecase_name = kb_ctx.usecase_name if kb_ctx else get_alarm_display_name(error_code)
+        # Pull checking steps + causes from KB if available
+        steps = []
+        if kb_ctx and kb_ctx.checking_steps:
+            for s in kb_ctx.checking_steps[:6]:
+                steps.append({
+                    "step": s.get("step"),
+                    "action": s.get("action", ""),
+                    "tool": s.get("tool", ""),
+                    "time_minutes": s.get("time_minutes", 0),
+                })
+        if not steps:
+            steps = [
+                {"step": 1, "action": "Inspect the machine physically", "tool": "Visual", "time_minutes": 10},
+                {"step": 2, "action": "Check the error log on the HMI screen", "tool": "HMI", "time_minutes": 5},
+                {"step": 3, "action": "Inform the maintenance team", "tool": "-", "time_minutes": 5},
+            ]
+        pm = []
+        if kb_ctx and kb_ctx.preventive_maintenance:
+            pm = [{"task": p.get("task", ""), "frequency": p.get("frequency", "")}
+                  for p in kb_ctx.preventive_maintenance]
+
         return {
-            "root_cause_summary":       note or f"Manual inspection required for {machine_id}.",
-            "failure_mode":             error_code,
-            "severity":                 "HIGH",
-            "confidence":               "N/A",
-            "visual_evidence":          ["AI vision analysis unavailable — inspect machine manually"],
-            "immediate_actions":        ["Inspect machine physically",
-                                         "Check error logs on HMI",
-                                         "Contact maintenance team"],
-            "preventive_maintenance":   ["Schedule routine inspection",
-                                         "Review maintenance calendar"],
+            "for_management_summary": note or f"{usecase_name} alarm on {machine_id}. Manual inspection needed - AI analysis was unavailable.",
+            "priority_score": 6,
+            "what_happened": note or f"An alarm was raised for {usecase_name} on machine {machine_id}.",
+            "why_alarm_raised": "The monitoring system flagged an abnormal condition. The AI could not analyse the chart this time, so a technician should inspect the machine.",
+            "what_went_wrong": kb_ctx.common_causes[0]["cause"] if (kb_ctx and kb_ctx.common_causes) else "To be confirmed by inspection.",
+            "chart_explanation": kb_ctx.how_to_read_the_chart if kb_ctx else "See the machine monitoring screen.",
+            "what_happens_if_not_fixed": kb_ctx.risk_if_ignored if kb_ctx else "The problem may get worse and cause unplanned stoppage.",
+            "how_model_detected": kb_ctx.how_it_works if kb_ctx else "The monitoring system compares actual machine behaviour against normal behaviour.",
+            "visual_evidence": ["AI chart analysis was unavailable - inspect the machine manually."],
+            "cross_alarm_note": "",
+            "what_to_do_now": steps,
+            "preventive_maintenance": pm,
+            "safety_reminders": ["Follow lock out / tag out (LOTO) before working on the machine.",
+                                 "Wear safety glasses and gloves."],
+            "severity": "HIGH",
+            "confidence": "N/A",
             "estimated_downtime_hours": 2,
-            "spare_parts_required":     [],
-            "safety_precautions":       ["Follow standard lockout/tagout (LOTO) procedures"],
-            "kb_source":                kb_source,
+            "failure_mode": usecase_name,
+            "kb_source": kb_ctx.kb_source if kb_ctx else "none",
+            "model_algorithm": kb_ctx.model_algorithm if kb_ctx else "",
+            "usecase": usecase_name,
+            "usecase_id": kb_ctx.usecase_id if kb_ctx else get_alarm_acronym(error_code),
+            "machine_type": kb_ctx.machine_type if kb_ctx else "",
+            "cluster_id": kb_ctx.cluster_id if kb_ctx else "",
+            "standards_referenced": [
+                {"id": s.get("id"), "text": s.get("plain_language", "").strip()}
+                for s in (kb_ctx.standards if kb_ctx else [])
+            ][:8],
         }
 
 
@@ -967,7 +857,8 @@ class MachineDiagnosticsPipeline:
         dashboard      = DiagnosticDashboard(self.cfg)
         dashboard_path = dashboard.render(target_machine, target_ts, anomaly_image, top_counts)
 
-        llm = BedrockVisionRCA(self.cfg)
+        llm         = BedrockVisionRCA(self.cfg)
+        correlator  = CrossAlarmCorrelator()
         self.cfg.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
         # ── RCA + JSON for EVERY top-N machine (this is what populates reports) ──
@@ -988,8 +879,9 @@ class MachineDiagnosticsPipeline:
                 m_ts = target_ts  # fall back to primary timestamp
 
             # Fetch anomaly image for this machine (best-effort; fall back to primary)
+            m_image_key = image_key
             try:
-                m_image, _ = fetcher.fetch(
+                m_image, m_image_key = fetcher.fetch(
                     machine_id          = m_machine,
                     alarm_type          = m_alarm_type,
                     raw_timestamp_value = m_raw_ts if m_raw_ts is not None else m_ts,
@@ -997,6 +889,15 @@ class MachineDiagnosticsPipeline:
                 )
             except Exception:
                 m_image = anomaly_image  # use primary image as fallback
+
+            # Cross-alarm correlation: what else is active on this machine today?
+            try:
+                m_correlated = correlator.correlate(
+                    raw_df, m_machine, resolved_date_str, m_alarm_type
+                )
+            except Exception as e:
+                logger.warning("Cross-alarm correlation failed for %s: %s", m_machine, e)
+                m_correlated = None
 
             try:
                 m_rca = llm.analyse(
@@ -1007,12 +908,18 @@ class MachineDiagnosticsPipeline:
                     alarm_count  = m_alarm_count,
                     plant        = target_plant,
                     date         = resolved_date_str,
+                    image_name   = m_image_key,
+                    correlated   = m_correlated,
                     model_id     = model_id,
                     temperature  = temperature,
                     max_tokens   = max_tokens,
                 )
             except Exception as e:
-                m_rca = {"error": str(e), "root_cause_summary": f"RCA failed: {e}"}
+                m_rca = {"error": str(e), "what_went_wrong": f"RCA failed: {e}"}
+
+            # Persist the concurrent-alarm list into the saved JSON too
+            if isinstance(m_rca, dict) and m_correlated is not None:
+                m_rca.setdefault("correlated_alarms", m_correlated.concurrent_alarms)
 
             # Sanitise machine_id for filename (replace / \ : with _)
             safe_machine = m_machine.replace("/", "_").replace("\\", "_").replace(":", "_")

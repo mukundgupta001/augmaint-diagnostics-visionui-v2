@@ -1,0 +1,60 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# RCA urgency rules (rules-v1) - read by rca/rules.py
+# ─────────────────────────────────────────────────────────────────────────────
+# Severity, priority and downtime on the alarm card come from these rules, never from the AI
+# (hallucination review: the model must not invent urgency or downtime).
+# basis: engineering_judgement - the points and limits below are a first proposal and must be
+# agreed with maintenance before UAT. Change them here; no code change needed.
+# ─────────────────────────────────────────────────────────────────────────────
+version: rules-v1
+basis: engineering_judgement
+
+points:
+  repeats_30d:                 # same alarm on the same machine in the 30 days before this one
+    - {at_least: 3, points: 2, reason: "Same alarm {n} times on this machine in the last 30 days"}
+    - {at_least: 6, points: 3, reason: "Same alarm {n} times on this machine in the last 30 days"}
+  downtime_hours:              # downtime events within +-24 h of the alarm start
+    - {at_least: 1, points: 2, reason: "{n} h of downtime around the alarm"}
+    - {at_least: 4, points: 3, reason: "{n} h of downtime around the alarm"}
+  open_days:                   # alarm still OPEN, days since it started
+    - {at_least: 3, points: 1, reason: "Alarm open for {n} days"}
+  threshold_open:              # THRESHOLD alarms open on the same machine in the window
+    - {at_least: 1, points: 1, reason: "{n} threshold alarm(s) open on the same machine"}
+    - {at_least: 3, points: 2, reason: "{n} threshold alarms open on the same machine"}
+  # clm_open removed 2026-12-14 (P0-R1): CLM is a stand-alone module; its open items are shown on the card
+  # as context but do not change the urgency of an analytical alarm.
+  controller_alarms:           # controller alarms (criticality type 'Alarms') in the window
+    # 2026-12-14 golden run: 100-300 in +-24 h is normal background on HPDC / forging lines, so only an
+    # unusually high count adds a point. Tune per shop once the controller-alarm episode count exists.
+    - {at_least: 500, points: 1, reason: "{n} controller alarms on the machine around the alarm (unusually many)"}
+
+# Lower the urgency when this alarm is usually a false alarm on this machine
+false_alarm_discount:
+  min_labelled: 5              # need at least this many earlier alarms
+  min_rate: 0.5                # share marked false alarm
+  points: -2
+  reason: "{rate}% of the earlier {n} alarms on this machine were marked false alarm"
+
+# If the AI reads the chart as NOT (or not clearly) meeting the alarm rule, urgency is capped
+weak_evidence_cap:
+  level: MEDIUM
+  reason: "Capped at MEDIUM: the chart does not clearly show the alarm rule being met"
+
+# The grounding badge caps how urgent a card can look
+badge_cap:
+  "NO EVIDENCE": MEDIUM
+  "NEEDS REVIEW": MEDIUM
+
+severity:                      # total points -> severity (first match from the top)
+  - {at_least: 6, level: CRITICAL}
+  - {at_least: 4, level: HIGH}
+  - {at_least: 2, level: MEDIUM}
+  - {at_least: -99, level: LOW}
+
+priority:                      # priority_score = base + points, clamped to 1..10
+  base: 3
+  min: 1
+  max: 10
+
+# Downtime estimate = downtime_hours of the KB cause the AI picked (kb/usecases/<CODE>/root_causes*.yaml).
+# If the cause is UNKNOWN or has no number, the card says "not estimated".

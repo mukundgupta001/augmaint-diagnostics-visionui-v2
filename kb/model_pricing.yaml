@@ -1,0 +1,21 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Bedrock on-demand prices, USD per 1 million tokens, used to cost every call (rca/usage.py)
+# Source: AWS Price List API (pricing get-products), service AmazonBedrockFoundationModels / AmazonBedrock,
+#         region ap-south-1, "global_standard" usage types (we call global.* inference profiles).
+# Fetched: 2026-12-15. Re-check before budgeting: prices change.
+# Not included: long-context (>200K input) and 1-hour cache-write rates (we use neither).
+# Batch inference is 50% of standard (Opus 5 / Haiku 4.5 rows show this; 5.5 batch rows not listed yet).
+# ─────────────────────────────────────────────────────────────────────────────
+currency: USD
+per: 1000000
+fetched: "2026-12-15"
+models:
+  global.anthropic.claude-opus-5-5:   {name: "Claude Opus 5.5",   input: 4.00, output: 20.00, cache_read: 0.20, cache_write: 5.00}
+  global.anthropic.claude-sonnet-5-5: {name: "Claude Sonnet 5.5", input: 2.00, output: 10.00, cache_read: 0.10, cache_write: 2.50}
+  global.anthropic.claude-haiku-5-5:  {name: "Claude Haiku 5.5",  input: 0.10, output: 0.50,  cache_read: 0.01, cache_write: 0.125}
+  global.amazon.ergo-1.0:             {name: "Amazon Ergo 1.0",   input: 1.00, output: 3.00,  cache_read: 0.03, cache_write: 1.25}
+  # older ids seen in the sandbox CloudWatch metrics (not used by this app)
+  in.anthropic.claude-opus-5:                  {name: "Claude Opus 5 (in)",    input: 5.50, output: 27.50, cache_read: 0.55, cache_write: 6.875}
+  in.anthropic.claude-sonnet-5:                {name: "Claude Sonnet 5 (in)",  input: 2.20, output: 11.00, cache_read: 0.22, cache_write: 2.75}
+  in.anthropic.claude-haiku-4-5-20251001-v1:0: {name: "Claude Haiku 4.5 (in)", input: 1.10, output: 5.50,  cache_read: 0.11, cache_write: 1.375}
+fallback: {input: 4.00, output: 20.00, cache_read: 0.20, cache_write: 5.00}   # unknown model: cost as the dearest

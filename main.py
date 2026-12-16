@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -43,6 +43,7 @@ try:
         MachineDiagnosticsPipeline,
         get_alarm_display_name,
         get_alarm_pdf,
+        get_manifest,
     )
     BACKEND_OK = True
     _IMPORT_ERR = None
@@ -149,7 +150,17 @@ def _rca_summary(result: dict) -> dict:
         "alarm_count": result["alarm_count"],
         "alarm_ts": result["alarm_ts"].isoformat() if isinstance(result["alarm_ts"], datetime) else result["alarm_ts"],
         "image_key": result.get("image_key"),
-        "kb_source": get_alarm_pdf(result["alarm_type"]),
+        # kb_source now comes from the RCA itself (v3) e.g. "SHM/model_doc.yaml"
+        "kb_source": rca.get("kb_source") or get_alarm_pdf(result["alarm_type"]),
+        "usecase": rca.get("usecase", ""),
+        "usecase_id": rca.get("usecase_id", ""),
+        "machine_type": rca.get("machine_type", ""),
+        "cluster_id": rca.get("cluster_id", ""),
+        "model_algorithm": rca.get("model_algorithm", ""),
+        "priority_score": rca.get("priority_score"),
+        # Convenience top-level plain-language fields (full detail still in rca)
+        "management_summary": rca.get("for_management_summary", ""),
+        "correlated_alarms": rca.get("correlated_alarms", []),
         "top_counts": _serialize_top_counts(result["top_counts"]),
         "machine_breakdown": result.get("machine_breakdown", {}),
         "rca": rca,
@@ -173,6 +184,37 @@ def health():
         "report_ok": REPORT_OK,
         "report_error": _REPORT_ERR,
     }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Knowledge Base status
+# ─────────────────────────────────────────────────────────────────────────────
+@app.get("/api/kb/status")
+def kb_status():
+    """
+    KB coverage summary for the sidebar indicator: which analytical use-cases
+    have full KB content, how many clusters and machines are mapped.
+    """
+    _require_backend()
+    try:
+        return get_manifest().status()
+    except Exception as e:
+        raise HTTPException(500, f"KB status failed: {e}")
+
+
+@app.get("/api/kb/machine/{machine}")
+def kb_machine(machine: str):
+    """
+    Resolve a machine (id or short name like FCB_050) to its machine type,
+    cluster, and the analytical use-cases that apply to it.
+    """
+    _require_backend()
+    try:
+        resolved = get_manifest().resolve_machine(machine)
+        resolved["machine_query"] = machine
+        return resolved
+    except Exception as e:
+        raise HTTPException(500, f"KB machine lookup failed: {e}")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -477,6 +519,46 @@ def get_report_pdf(report_id: str):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Per-machine downloadable report (hand to the line technician)
+# ─────────────────────────────────────────────────────────────────────────────
+@app.get("/api/incident-report/{machine}.html")
+def incident_report_html(machine: str, date: Optional[str] = None):
+    """
+    Standalone plain-language report for a single machine, ready to print and
+    hand to the technician at the line. `date` (YYYY-MM-DD) is optional; if
+    omitted the most recent incident for that machine is used.
+    """
+    if not REPORT_OK:
+        raise HTTPException(500, f"report_generator import failed: {_REPORT_ERR}")
+    record = RPT.find_record(Config.OUTPUT_DIR, machine, date)
+    if not record:
+        raise HTTPException(404, f"No incident found for machine '{machine}'")
+    html = RPT.build_incident_html(record)
+    return HTMLResponse(content=html)
+
+
+@app.get("/api/incident-report/{machine}.pdf")
+def incident_report_pdf(machine: str, date: Optional[str] = None):
+    if not REPORT_OK:
+        raise HTTPException(500, f"report_generator import failed: {_REPORT_ERR}")
+    if not RPT.pdf_available():
+        raise HTTPException(400, "PDF export not available (reportlab not installed)")
+    record = RPT.find_record(Config.OUTPUT_DIR, machine, date)
+    if not record:
+        raise HTTPException(404, f"No incident found for machine '{machine}'")
+    try:
+        pdf_bytes = RPT.build_incident_pdf(record)
+    except Exception as e:
+        raise HTTPException(500, f"PDF generation failed: {e}")
+    safe = str(machine).replace("/", "_").replace("\\", "_")
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="report_{safe}.pdf"'},
+    )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Backfill (multi-day run)
 # ─────────────────────────────────────────────────────────────────────────────
 @app.post("/api/backfill")
@@ -530,6 +612,20 @@ def backfill(req: BackfillRequest):
         "plant": req.plant,
     }
 
+
+# ─────────────────────────────────────────────────────────────────────────────
+# v2: Diagnostic screen (Self Analysis) + Diagnostics Assistant chat (rca/ LangGraph engine)
+# ─────────────────────────────────────────────────────────────────────────────
+try:
+    from rca.api import router as _v2_router
+    app.include_router(_v2_router)
+except Exception as _e:  # keep the v1 app running if v2 deps are missing
+    print(f"[v2] diagnostics API not loaded: {_e}")
+
+# React build of the Diagnostic screen + chat overlay (ui/ -> ui/dist), served at /diagnostics
+_UI_DIST = APP_DIR / "ui" / "dist"
+if _UI_DIST.exists():
+    app.mount("/diagnostics", StaticFiles(directory=str(_UI_DIST), html=True), name="diagnostics-ui")
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Static frontend (serve the new UI)

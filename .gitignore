@@ -5,3 +5,23 @@ rca_output/
 reports_cache/
 runs_cache/
 *.pyc
+
+# KB source documents (confidential xlsx/pdf) - only the generated kb/ YAML is tracked
+kb_sources/*
+!kb_sources/README.md
+
+# Generated KB scaffolds await human review before activation
+kb/**/*.generated.yaml
+# RDS discovery output (may contain plant data)
+rds_discovery/
+# Platform research: cloned MSIL repos, AWS/DB raw dumps, chat review (confidential)
+_research/
+# Platform KB (prod schema, buckets, equipment ids) - keep out of git while the repo is public
+kb/platform/
+docs/platform/
+tools/build_platform_kb.py
+.kiro/
+
+# UI build + deps
+ui/node_modules/
+ui/dist/

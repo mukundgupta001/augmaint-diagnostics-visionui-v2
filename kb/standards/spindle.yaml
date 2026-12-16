@@ -1,0 +1,59 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# MSIL Machine Specification Guidelines - Spindle-related standards
+# Source: "MSIL machine shop eqpt Specs Guidelines"
+# Indexed by subsystem so the loader pulls only what is relevant to the alarm.
+# ─────────────────────────────────────────────────────────────────────────────
+
+category: "Spindle standards"
+source: "MSIL Machine Specification Guidelines"
+
+standards:
+  - id: 87
+    subsystem: [spindle]
+    tags: [air_curtain, contamination, preventive]
+    plain_language: >
+      The spindle air curtain must be monitored. If the air flow drops, the machine
+      should stop - otherwise coolant gets into the spindle bearings and causes wear.
+    troubleshooting_use: "Check air curtain flow as a possible cause of bearing contamination."
+    pm_task: "Check spindle air curtain flow - quarterly."
+    relevant_to_usecases: [SHM, SAM]
+
+  - id: 118
+    subsystem: [spindle]
+    tags: [design, motor]
+    plain_language: >
+      The spindle motor must be a separate unit, not built into the spindle housing.
+      This confirms bearings can be replaced without swapping the whole spindle.
+    troubleshooting_use: "Confirms bearing replacement is feasible without full spindle swap."
+    relevant_to_usecases: [SHM, SAM]
+
+  - id: 137
+    subsystem: [spindle, servo]
+    tags: [insulation, monitoring, electrical]
+    plain_language: >
+      The machine must warn when motor insulation starts to degrade. Warning at
+      10 MOHM, alarm at 5 MOHM. If an insulation warning appeared before the SHM
+      alarm, the root cause may be electrical rather than mechanical.
+    troubleshooting_use: "Check whether an insulation warning appeared before this alarm."
+    pm_task: "Measure motor insulation - monthly."
+    relevant_to_usecases: [SHM, SIA, SRI]
+
+  - id: 169
+    subsystem: [spindle, lubrication]
+    tags: [lubrication, monitoring, preventive]
+    plain_language: >
+      The lubrication tank must have a digital level sensor so low grease is caught
+      early. Bearings that run dry wear out fast.
+    troubleshooting_use: "Check the lube level indicator - low grease starves the bearings."
+    pm_task: "Check spindle lubrication level - weekly."
+    relevant_to_usecases: [SHM]
+
+  - id: 191
+    subsystem: [spindle, lubrication]
+    tags: [lubrication, filter, preventive]
+    plain_language: >
+      A filter must be fitted in the spindle lubrication line. A clogged filter
+      stops grease reaching the bearings.
+    troubleshooting_use: "Check the spindle lube filter - a clogged filter starves the bearings."
+    pm_task: "Clean or replace the spindle lube filter - monthly."
+    relevant_to_usecases: [SHM]

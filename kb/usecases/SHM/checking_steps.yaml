@@ -1,0 +1,127 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# SHM — What the technician should do when this alarm fires
+# GENERATED from code + data + team document (facts.json). REVIEW REQUIRED.
+# Replaces the hand-written checking_steps.yaml (it relied on servo current and a 35-40 % limit, which the
+# model does not use, and on numbers such as "10 % above baseline" and "runout below 0.005 mm" that are not
+# in any evidence).
+# Steps marked basis: engineering_judgement are not from the code or data and must be confirmed by the
+# machining-shop maintenance / process engineer (tools, times, limits, LOTO rules for each machine make).
+# Plain language, step-by-step. Handed to the man at the line.
+# ─────────────────────────────────────────────────────────────────────────────
+
+usecase_id: SHM
+
+when_alarm_fires:
+  - step: 1
+    action: "Open the alarm picture. In the bottom graph note the first and last red dot (time) and their % values. In the top graph see how far the blue line (actual load) is above the green line (expected load)."
+    tool: "AugMaint dashboard alarm picture"
+    time_minutes: 2
+    what_it_means: "Red dots = production hours where the spindle load was more than 10 % above what this machine's model expects, for 5 or more hours in a row. Ignore the '40 %' sentence under the picture; the limit is 10 %."
+    basis: code
+
+  - step: 2
+    action: "Look at the whole orange line. Is it above 10 % on almost every hour of the 7 days, or only in a block of hours?"
+    tool: "Alarm picture, bottom graph"
+    time_minutes: 1
+    what_it_means: "Above 10 % on nearly every hour = the model is offset for this machine (for example LCB_80 sits at about 66 % every day); low priority, likely false alarm. A block of high hours after normal days = something changed; continue."
+    basis: data
+
+  - step: 3
+    action: "Check earlier SHM alarms of the same machine and their comments on the dashboard."
+    tool: "AugMaint dashboard alarm history"
+    time_minutes: 2
+    what_it_means: "The same episode can be reported again on the following days because each check looks back 7 days. If an earlier alarm with the same start time was already checked, do not repeat the work; link to that comment."
+    basis: code
+
+  - step: 4
+    action: "Ask the shift what was produced in the red hours compared with the days before: new part or program, new or different tools, trial parts, restart after maintenance."
+    tool: "Shift log / production plan / program number on the CNC"
+    time_minutes: 5
+    what_it_means: "The model does not know the part program. A change of job can raise the load without any fault."
+    basis: data
+
+  - step: 5
+    action: "On the CNC, run or watch the same program with the same tools and read the spindle load meter. Compare with the load the operators know as normal for that program."
+    tool: "Fanuc CNC operation screen / spindle load meter"
+    time_minutes: 5
+    what_it_means: "Same program, same tools, clearly higher spindle load = a real problem in the cutting or in the spindle. Same load as normal = false alarm; write the program number in the comment."
+    basis: engineering_judgement
+
+  - step: 6
+    action: "Check the cutting tools used in the red hours: wear, chipping, wrong tool, tool life counters, coolant reaching the cutting point."
+    tool: "Tool inspection, tool life screen"
+    time_minutes: 10
+    what_it_means: "Blunt or damaged tools and poor coolant at the cut increase the load the spindle needs."
+    basis: engineering_judgement
+
+  - step: 7
+    action: "Check spindle lubrication (lube / oil-air unit level and pressure) and spindle cooling (oil chiller running, no alarm)."
+    tool: "Lube unit gauge, chiller panel"
+    time_minutes: 5
+    what_it_means: "Low lubrication or a stopped chiller increases bearing friction and spindle load."
+    basis: engineering_judgement
+
+  - step: 8
+    action: "Stop the machine and lock out / tag out the power."
+    tool: "LOTO kit"
+    time_minutes: 5
+    safety: "Follow the machine's LOTO procedure. Wear gloves and safety glasses."
+    basis: engineering_judgement
+
+  - step: 9
+    action: "Turn the spindle slowly by hand where the design allows, and feel for roughness or tight spots. Clean and look at the spindle taper and tool holder; check tool clamping."
+    tool: "Gloves, lint-free cloth, torch"
+    time_minutes: 15
+    what_it_means: "Roughness or tight spots = bearing damage or a jam. Dirt or marks on the taper = poor tool seating, which raises load and variation."
+    basis: engineering_judgement
+
+  - step: 10
+    action: "If the machine has a tool magazine, check gripper pads, gripper springs and the magazine drive (cyclo drive) for wear or play."
+    tool: "Visual / manual check of the magazine"
+    time_minutes: 10
+    what_it_means: "46 past SHM alarms were closed by replacing magazine gripper parts or the magazine cyclo drive. The code uses no magazine signal, so how this shows in spindle load is not known; check it because it was a frequent fix."
+    basis: data
+
+  - step: 11
+    action: "If steps 5-9 point to the spindle, ask maintenance for a spindle vibration measurement."
+    tool: "Vibration analyser (maintenance team)"
+    time_minutes: 30
+    what_it_means: "A bad vibration report confirms bearing damage. A good report (seen on 2 past alarms) points back to tools, job mix or model offset."
+    basis: data
+
+  - step: 12
+    action: "Write in the alarm comment what you found and did, with the program number of the red hours. If nothing was wrong, mark it as a false alarm."
+    tool: "AugMaint dashboard comment / false-alarm field"
+    time_minutes: 2
+    what_it_means: "Comments are the only way the team can find machines whose model needs retraining."
+    basis: data
+
+decision_after_inspection:
+  - finding: "Orange line above 10 % on almost all hours of the week, no change on the machine"
+    action: "No repair. Mark false alarm with comment 'model offset'; ask the analytics team to check this machine's model."
+    downtime_hours: 0
+    basis: data
+  - finding: "Red hours match a different part, program or trial run"
+    action: "No repair. Write the program number in the comment."
+    downtime_hours: 0
+    basis: data
+  - finding: "Worn or wrong tool, coolant not reaching the cut"
+    action: "Change the tool, fix coolant; check the next day's picture"
+    downtime_hours: null
+    basis: engineering_judgement
+  - finding: "Lubrication low or chiller not working"
+    action: "Refill / repair the lube unit or chiller; check the next day's picture"
+    downtime_hours: null
+    basis: engineering_judgement
+  - finding: "Spindle rough, tight or noisy; bad vibration report"
+    action: "Spindle repair or replacement by maintenance (past comments: 'Spindle replaced', 'Spindle Jam, Replaced')"
+    downtime_hours: null
+    basis: data
+  - finding: "Dirty or damaged taper / tool holder, weak clamping"
+    action: "Clean taper and holders, repair clamping"
+    downtime_hours: null
+    basis: engineering_judgement
+  - finding: "Magazine gripper pads / springs worn, magazine drive faulty"
+    action: "Replace pads and springs, overhaul gripper, replace cyclo drive (past comments)"
+    downtime_hours: null
+    basis: data

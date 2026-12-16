@@ -1,0 +1,96 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Spindle Health Monitoring (SHM) — Model documentation
+# Source: "Machine Learning-Based Spindle Health Monitoring System for CNC Machines"
+# Language: plain English (audience = line technicians, engineers, management)
+# ─────────────────────────────────────────────────────────────────────────────
+
+usecase_id: SHM
+display_name: "Spindle Health Monitoring"
+image_prefix: "SHM"
+model_algorithm: "LightGBM Regressor"
+model_accuracy: "R-squared about 0.88"
+target_parameter: "SpindleLoad_0"
+alarm_threshold_pct: 40           # deviation % that triggers alarm (35-40% band)
+
+what_this_monitors: >
+  This system watches the spindle - the part that holds and spins the cutting
+  tool. It checks whether the spindle is working harder than it should be, which
+  usually means something is wearing out or running low on grease inside.
+
+how_it_works: >
+  The system uses a trained computer model that has learned what a normal spindle
+  load looks like when the machine runs at different speeds and temperatures.
+  Every few seconds it predicts what the load SHOULD be, then compares that against
+  the load the machine ACTUALLY has. If the actual load stays much higher than the
+  prediction for too long, it raises an alarm.
+
+alarm_trigger: >
+  An alarm is raised when the gap between the actual and the predicted spindle load
+  stays above 35-40% for several continuous hours. A one-off spike during a heavy
+  cut does not raise an alarm - the problem has to be sustained.
+
+how_to_read_the_chart: |
+  TOP GRAPH:
+  - Blue line  = actual spindle load (what the machine is doing right now)
+  - Green line = predicted spindle load (what the system says is normal)
+  - Red dots   = problem points (where the gap is too big)
+
+  BOTTOM GRAPH:
+  - Orange line = the percentage gap between actual and predicted
+  - Red dots    = points where the gap crossed the 35-40% alarm limit
+
+  WHAT TO LOOK FOR:
+  - Blue line staying far above the green line for hours = the spindle has extra
+    friction and is being forced to work harder than normal.
+  - Blue ABOVE green   = something is making the spindle work harder (worn bearings,
+    not enough grease, tight bearing).
+  - Blue BELOW green   = the spindle lost its load (tool broke, part missing).
+  - Many red dots in a row = a real, lasting problem - needs inspection.
+  - A few scattered red dots = may be normal during heavy cutting.
+
+# Parameters the model uses, in plain terms
+parameters_monitored:
+  - name: SpindleLoad_0
+    what_it_measures: "How hard the spindle is working (percent of its capacity)"
+    normal_behaviour: "Follows a pattern based on speed and what is being cut"
+  - name: SpindleSpeed_0
+    what_it_measures: "How fast the spindle is spinning (RPM)"
+    normal_behaviour: "Runs at 2-3 main speeds depending on the job"
+  - name: SpindleTemp_0
+    what_it_measures: "Temperature of the spindle housing"
+    normal_behaviour: "Stays in a tight range, usually 30-50 C"
+  - name: ServoCurrent_0
+    what_it_measures: "Electrical current going to the motor"
+    normal_behaviour: "Rises when load rises - they move together closely"
+  - name: ServoCurrent_1
+    what_it_measures: "Current on servo axis 1"
+    normal_behaviour: "Changes with machine movement"
+  - name: ServoCurrent_2
+    what_it_measures: "Current on servo axis 2"
+    normal_behaviour: "Changes with machine movement"
+  - name: ServoError_0
+    what_it_measures: "Gap between where the axis should be and where it is"
+    normal_behaviour: "Usually very close to zero"
+  - name: ServoError_1
+    what_it_measures: "Position error on axis 1"
+    normal_behaviour: "Usually very close to zero"
+  - name: ServoError_2
+    what_it_measures: "Position error on axis 2"
+    normal_behaviour: "Usually very close to zero"
+  - name: DaysSinceLastRepair
+    what_it_measures: "Days since the last maintenance was done"
+    normal_behaviour: "Resets after each scheduled maintenance"
+
+# The single most useful diagnostic relationship for this model
+key_relationship: >
+  Spindle load and motor current normally rise and fall together (they are closely
+  linked). So if the load is HIGH but the motor current is NORMAL, the extra load is
+  coming from mechanical friction inside the spindle (worn or tight bearings, low
+  grease) - not from the motor being driven harder. This is the strongest clue that
+  the problem is a bearing or lubrication issue.
+
+# A confirmed past case to anchor the diagnosis
+historical_example: >
+  Machine FCB-290 (same machine family) showed this exact pattern - spindle load
+  improper between auto cycles because the rear side bearing was tight. The spindle
+  was replaced, and catching it early saved about 240 minutes of unplanned breakdown.

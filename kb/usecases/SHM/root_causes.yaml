@@ -1,0 +1,109 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# SHM — Common root causes (plain language). NO parts/inventory data.
+# GENERATED from code + data + team document (facts.json). REVIEW REQUIRED.
+# Replaces the hand-written root_causes.yaml (its "40-70 % above predicted" values come from the wrong
+# 40 % limit, the FCB-290 example is not in any evidence, and the MSIL spec numbers are unverified).
+# basis: data = seen in the model input, alarm pictures or database comments; doc = named in SHM.pdf;
+# engineering_judgement = not confirmed by any recorded case. A process engineer must confirm causes,
+# fixes and downtime (all downtime values are unknown = null).
+# ─────────────────────────────────────────────────────────────────────────────
+
+usecase_id: SHM
+
+causes:
+  - id: 1
+    cause: "Model offset for this machine (false alarm)"
+    how_it_shows: "Orange line above 10 % on nearly every hour of the 7 days; alarm returns every day; blue line runs parallel to and above green. Example: LCB_80 at about 66 % on every day of 2026-12-02..06; CR01_OP100C above 10 % on 73-100 % of hours on most days."
+    how_to_verify: "Earlier alarm pictures and comments of the same machine; same program gives the same load as before."
+    how_to_fix: "Mark false alarm with a comment; analytics team to retrain or check this machine's model."
+    downtime_hours: 0
+    basis: data
+
+  - id: 2
+    cause: "Different part, program or tool set (job mix change)"
+    how_it_shows: "A block of hours far above 10 % that ends when production changes, often on one day only (example: LCH_60A 0 % of hours above 10 % on 2026-12-06, 88 % on 2026-12-07). The model does not know the part program."
+    how_to_verify: "Production plan / program numbers for the red hours."
+    how_to_fix: "No repair; write the program number in the comment."
+    downtime_hours: 0
+    basis: data
+
+  - id: 3
+    cause: "Worn or damaged cutting tools, coolant not reaching the cut"
+    how_it_shows: "Load rises over several hours of the same job and drops after a tool change."
+    how_to_verify: "Tool condition and tool life counters; coolant flow at the tool."
+    how_to_fix: "Change the tool; restore coolant."
+    downtime_hours: null
+    basis: engineering_judgement
+
+  - id: 4
+    cause: "Spindle bearing wear or poor spindle lubrication"
+    how_it_shows: "Load higher than expected for the same jobs, slowly getting worse over days; noise or heat at the spindle."
+    how_to_verify: "Lube unit level and pressure; hand rotation; vibration measurement."
+    how_to_fix: "Restore lubrication; bearing or spindle replacement if vibration is bad."
+    downtime_hours: null
+    basis: doc
+
+  - id: 5
+    cause: "Spindle jam or spindle damage (for example after a crash)"
+    how_it_shows: "Sudden lasting step up in load from one hour to the next."
+    how_to_verify: "CNC alarm / crash history; hand rotation; noise."
+    how_to_fix: "Spindle repair or replacement. Database comments: 'Spindle replaced' (7 alarms), 'Spindle Jam, Replaced' (5)."
+    downtime_hours: null
+    basis: data
+
+  - id: 6
+    cause: "Tool magazine gripper or magazine drive wear"
+    how_it_shows: "Recorded as the fix for 46 SHM alarms ('Magazine cyclo is replaced, Magazine gripper pad and spring is replaced', 'MAGAZINE GRIPPER WORN OUT ... OVERHAULING DONE', 'Magazine Cyclo Drive replacement done'). The model uses no magazine signal, so the link is not explained."
+    how_to_verify: "Gripper pads, springs, magazine cyclo drive."
+    how_to_fix: "Replace pads and springs, overhaul the gripper, replace the cyclo drive."
+    downtime_hours: null
+    basis: data
+
+  - id: 7
+    cause: "Spindle cooling problem (oil chiller)"
+    how_it_shows: "Load higher than expected together with a chiller alarm or warm spindle housing."
+    how_to_verify: "Chiller running, oil temperature, filters."
+    how_to_fix: "Repair the chiller, clean filters."
+    downtime_hours: null
+    basis: doc
+
+  - id: 8
+    cause: "Dirty or damaged spindle taper / tool holder, weak tool clamping"
+    how_it_shows: "Load and load variation higher on many tools at once."
+    how_to_verify: "Clean and inspect the taper and holders; check clamping force."
+    how_to_fix: "Clean taper and holders; repair the clamping unit."
+    downtime_hours: null
+    basis: engineering_judgement
+
+  - id: 9
+    cause: "Data problem, not a machine problem"
+    how_it_shows: "Very few cycles in the picture, or long gaps; values like a flat line at one load (constant readings)."
+    how_to_verify: "Check that the controller data arrived for those days (MTLINKi shift files)."
+    how_to_fix: "Report to the IoT team."
+    downtime_hours: 0
+    basis: data
+
+# What happens if the alarm is ignored - used for the risk section of the report
+risk_if_ignored: |
+  If the spindle really needs more load for the same work, the cause (bearing wear, poor lubrication, a jam
+  starting) can progress to a spindle failure. Database comments show SHM alarms that ended in spindle
+  replacement (12 comments) and in magazine gripper / drive replacement (46). Downtime, scrap and cost are
+  not recorded in the evidence. (engineering_judgement for the progression; counts are data)
+
+# Preventive tasks that would have caught this early (no MSIL spec numbers in evidence)
+preventive_maintenance:
+  - task: "Check spindle lubrication unit level and pressure"
+    frequency: "unknown - process engineer to set"
+    msil_spec: null
+  - task: "Check spindle oil chiller operation and filters"
+    frequency: "unknown - process engineer to set"
+    msil_spec: null
+  - task: "Spindle vibration measurement"
+    frequency: "unknown - process engineer to set"
+    msil_spec: null
+  - task: "Inspect and clean spindle taper and tool holders; check clamping force"
+    frequency: "unknown - process engineer to set"
+    msil_spec: null
+  - task: "Inspect tool magazine gripper pads, springs and magazine drive"
+    frequency: "unknown - process engineer to set"
+    msil_spec: null

@@ -1,0 +1,110 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# AugMaint Cluster Map — Equipment routing (curated overrides)
+# ─────────────────────────────────────────────────────────────────────────────
+# Cluster ID naming convention:
+#   PROCESS_SUBPROCESS_CONTROLLERTYPE_MACHINEMAKE_CONTROLLERMAKE
+#   e.g. MAC_DRI_CNC_HOW_FAN = Machining_Drill/Tap_CNC_Howa_Fanuc
+#
+# This file is a SMALL curated list. kb_manager.py checks it first and then falls back to
+# kb/platform/crosswalk/machines.yaml (all 1831 machines from the prod equipment master,
+# local only / git-ignored). Add a machine here only to override the crosswalk.
+#
+# 2026-12-14: corrected. Every short name below used to point at the wrong equipment id
+# (e.g. JCH_100A -> 1KCJCHMAC00010B, which is JCH_10B). Ids, clusters and use cases now
+# come from the crosswalk (eqp.ClusterToEquipment + ml.mlmodelinfo active rows).
+# Use-case codes follow kb_manifest.yaml v2 (SPIM / SIM / PGAN, not SIA / SRI / GHM).
+# ─────────────────────────────────────────────────────────────────────────────
+
+version: "2.0"
+last_verified: "2026-12-14"
+
+clusters:
+  MAC_DRI_CNC_HOW_FAN:
+    machine_type: CNC_Fanuc
+    process: "Machining"
+    sub_process: "Drill / Tap"
+    machine_make: "Howa"
+    controller_make: "Fanuc"
+    usecases: [AGM, AHM, FHM, SAM, SHM, SIM, SPIM, WAHM]
+    equipment_ids:
+      - 1KCJCHMAC00090B   # JCH_90B
+      - 1KCLCHMAC10BK10   # LCH_10B
+
+  MAC_BOR_CNC_HOW_FAN:
+    machine_type: CNC_Fanuc
+    process: "Machining"
+    sub_process: "Boring"
+    machine_make: "Howa"
+    controller_make: "Fanuc"
+    usecases: [AGM, AHM, FHM, SHM, SIM, SPIM]
+    equipment_ids:
+      - 1KCJCHMAC00100A   # JCH_100A
+
+  MAC_DRI_CNC_NTC_FAN:
+    machine_type: CNC_Fanuc
+    process: "Machining"
+    sub_process: "Drill / Tap"
+    machine_make: "NTC"
+    controller_make: "Fanuc"
+    usecases: [AHM, FHM, SAM, SHM, SIM, SPIM, WAHM]
+    equipment_ids:
+      - KM1FCBMAC29000    # FCB_290
+
+  MAC_BOR_CNC_HOR_FAN:
+    machine_type: CNC_Fanuc
+    process: "Machining"
+    sub_process: "Boring"
+    machine_make: "Horkos"
+    controller_make: "Fanuc"
+    usecases: [SIM]
+    equipment_ids:
+      - KM1FCBBOR05001    # FCB_050_1
+      - KM1FCBBOR05002    # FCB_050_2
+
+  PIC_TAK_ROB_FAN_R20:
+    machine_type: Robot_Fanuc
+    process: "Pick & Place"
+    sub_process: "Takeout Robot"
+    machine_make: "Fanuc"
+    controller_make: "R-2000iC-210F"
+    usecases: [RAHM]
+    equipment_ids:
+      - CMTHPARBT000019   # HPDC_A11_TAKEOUT_ROBOT
+
+  GAN_LOA_PLC_GIK_MIT:
+    machine_type: Gantry_PLC
+    process: "Gantry"
+    sub_process: "Loader"
+    machine_make: "Giken"
+    controller_make: "Mitsubishi"
+    usecases: [PGAN]
+    equipment_ids:
+      - 1KCLCBGAN000003   # LCB_GL-3
+
+# ── Reverse lookup: image-filename short name -> equipment id + cluster ───────
+# Image files look like:  SHM_FCB_050_1_2025-01-23 23_58_25_anomaly.png
+machine_short_names:
+  FCB_050_1:
+    equipment_id: KM1FCBBOR05001
+    cluster: MAC_BOR_CNC_HOR_FAN
+  FCB_050_2:
+    equipment_id: KM1FCBBOR05002
+    cluster: MAC_BOR_CNC_HOR_FAN
+  FCB_290:
+    equipment_id: KM1FCBMAC29000
+    cluster: MAC_DRI_CNC_NTC_FAN
+  JCH_100A:
+    equipment_id: 1KCJCHMAC00100A
+    cluster: MAC_BOR_CNC_HOW_FAN
+  JCH_90B:
+    equipment_id: 1KCJCHMAC00090B
+    cluster: MAC_DRI_CNC_HOW_FAN
+  LCH_10B:
+    equipment_id: 1KCLCHMAC10BK10
+    cluster: MAC_DRI_CNC_HOW_FAN
+  HPDC_A11_TAKEOUT_ROBOT:
+    equipment_id: CMTHPARBT000019
+    cluster: PIC_TAK_ROB_FAN_R20
+  LCB_GL-3:
+    equipment_id: 1KCLCBGAN000003
+    cluster: GAN_LOA_PLC_GIK_MIT
