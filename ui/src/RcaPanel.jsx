@@ -2,13 +2,12 @@ import React, { useEffect, useState } from "react";
 import { api, openChat, getMe, currentChat } from "./api.js";
 import BotIcon from "./BotIcon.jsx";
 import AuthImg from "./AuthImg.jsx";
-import Splitter, { useWidth } from "./Splitter.jsx";
 
-// Figma step 4 (normal: Anomaly Graph card + Immediate actions card) and step 5/6 (⇤ expands: big graph in the
-// middle, actions / preventive maintenance / spare parts on the right, RCA agent + deep analysis on demand).
+// Figma step 4 (normal: Anomaly Graph card + Immediate actions card) and step 5/6 (⇤ expands the panel). Expanded, the
+// anomaly graph sits full width ABOVE the RCA text (user feedback 2026-12-16: side by side left too much free space and
+// squeezed the graph); the RCA text then uses two columns when there is room.
 export default function RcaPanel({ card, episode, equipmentId, alarm, machine, wide, onToggleWide, onDiagnose, busy, footer }) {
   const [parts, setParts] = useState(null);
-  const [actW, setActW, resetActW] = useWidth("rca_actions", 330, 220, 900);         // expanded: actions / agent column
   useEffect(() => {
     setParts(null);
     if (card) api.lifecycle(equipmentId, card.case_id).then(setParts).catch(() => setParts({ rows: [] }));
@@ -16,7 +15,8 @@ export default function RcaPanel({ card, episode, equipmentId, alarm, machine, w
 
   const head = (
     <div className="rca-title">
-      <span className="exp" onClick={onToggleWide} title={wide ? "Shrink" : "Expand"}>{wide ? "⇥" : "⇤"}</span><span>RCA</span>
+      <button type="button" className="exp" onClick={onToggleWide} title={wide ? "Shrink the RCA panel" : "Expand the RCA panel (graph on top, RCA below)"}
+        aria-label={wide ? "Shrink the RCA panel" : "Expand the RCA panel"} aria-expanded={!!wide}>{wide ? "⇥" : "⇤"}</button><span>RCA</span>
       {card && <span className={`badge b-${(card.badge || "").replace(/\s/g, "")}`}>{card.badge}</span>}
       {card?.rca?.kb_status === "draft" && <span className="badge draft">Draft KB</span>}
       {card && <span className={`sev s-${card.rca?.severity}`}>{card.rca?.severity}</span>}
@@ -58,15 +58,12 @@ export default function RcaPanel({ card, episode, equipmentId, alarm, machine, w
   }
   return (
     <div className="rca-panel wide">
-      <div className="rca-wide-grid" style={{ gridTemplateColumns: `minmax(0, 1fr) 12px ${actW}px` }}>
-        <div className="rca-mid">{head}<h4 className="ag">Anomaly Graph</h4>{graph}</div>
-        <Splitter width={actW} setWidth={setActW} reset={resetActW} side="right" />
-        <div className="rca-right">
-          <div className="rca-box scroll tall">{actions}</div>
-          <Agent episode={episode} alarm={alarm} machine={machine} />
-          {footer}
-        </div>
-      </div>
+      {head}
+      <h4 className="ag">Anomaly Graph</h4>
+      {graph}
+      <div className="rca-box scroll wide-text">{actions}</div>
+      <Agent episode={episode} alarm={alarm} machine={machine} />
+      {footer}
     </div>
   );
 }

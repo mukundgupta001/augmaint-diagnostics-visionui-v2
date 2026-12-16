@@ -320,6 +320,16 @@ class _Agg:
 
     def __init__(self, bucket_s: int):
         self.b, self.parts, self.ref, self.states, self.rows = bucket_s, {}, {}, [], 0
+        self.raw = {}                    # parameter -> frames of real readings kept per slot (first, last, min, max)
+
+    def _m4(self, t, v, slot):
+        """Real readings that keep the shape of the line: in each slot the first, last, lowest and highest reading,
+        each with its own timestamp (M4 downsampling). A slot with 4 readings or fewer keeps all of them."""
+        import pandas as pd
+        d = pd.DataFrame({"t": t.values, "v": v.values, "s": slot.values})
+        g = d.groupby("s", sort=False)
+        idx = pd.concat([g["t"].idxmin(), g["t"].idxmax(), g["v"].idxmin(), g["v"].idxmax()]).unique()
+        return d.loc[idx, ["t", "v"]]
 
     def add(self, df, cols):
         import pandas as pd
@@ -338,6 +348,7 @@ class _Agg:
             g["s"] = sh.groupby(slot[m]).sum()
             g["ss"] = (sh * sh).groupby(slot[m]).sum()
             self.parts.setdefault(p, []).append(g)
+            self.raw.setdefault(p, []).append(self._m4(df["timestamp"][m], v[m], slot[m]))
         if "condition" in df:
             st = df["condition"].dropna().astype(str).str.upper().map(lambda x: STATE.get(x, "Idle"))
             if len(st):
@@ -353,6 +364,16 @@ class _Agg:
         var = ((d["ss"] - d["s"] ** 2 / n) / (n - 1)).where(n > 1).clip(lower=0)
         return [{"t": i.strftime("%Y-%m-%d %H:%M:%S"), "min": _r(r["min"]), "max": _r(r["max"]), "mean": _r(mean[i]),
                  "std": _r(var[i] ** 0.5) if var[i] == var[i] else None, "n": int(r["count"])} for i, r in d.iterrows()]
+
+    def raw_series(self, p):
+        """[[epoch_ms, value], ...] of real readings, sorted by time (first / last / min / max of every slot)."""
+        import pandas as pd
+        if not self.raw.get(p):
+            return []
+        d = pd.concat(self.raw[p], ignore_index=True).drop_duplicates("t").sort_values("t", kind="stable").reset_index(drop=True)
+        d = self._m4(d["t"], d["v"], d["t"].dt.floor(f"{self.b}s")).sort_values("t", kind="stable")    # merge across files
+        ms = ((d["t"] - pd.Timestamp("1970-01-01")) // pd.Timedelta(milliseconds=1)).tolist()   # any datetime unit (ns / us / ms)
+        return [[int(a), _r(float(b))] for a, b in zip(ms, d["v"].tolist())]
 
     def state_segments(self):
         import pandas as pd
@@ -459,12 +480,14 @@ def trend(equipment: dict, params: list[str], from_utc: str, to_utc: str, settin
     if not agg.parts:
         raise ParamDataError(f"The raw data files of {machine} ({where}) have no readings of these parameters in this window.")
     series = {p: agg.series(p) for p in params if agg.parts.get(p)}
+    raw = {p: agg.raw_series(p) for p in series}
     missing = [p for p in params if p not in series]
     return {"machine": machine, "from_utc": t0.strftime("%Y-%m-%d %H:%M:%S"), "to_utc": t1.strftime("%Y-%m-%d %H:%M:%S"),
-            "bucket_seconds": b, "series": series, "missing": missing, "states": agg.state_segments(),
+            "bucket_seconds": b, "series": series, "raw": raw, "missing": missing, "states": agg.state_segments(),
             "layout": "+".join(x["kind"] for x in layouts), "layouts": layouts, "source": where, "files": used,
             "raw_rows": int(agg.rows),
-            "note": "Raw readings summarised per time slot (min / max / mean / std). Timestamps UTC."}
+            "note": "Raw readings summarised per time slot (min / max / mean / std). raw = real readings, per slot the first, "
+                    "last, lowest and highest one ([epoch ms, value], UTC). Timestamps UTC."}
 
 # ── 4. cycles + explore (time and cycles from ONE read) ──────────────────────
 CYCLE_COLS = ("cycle_start_time", "cycle_end_time")

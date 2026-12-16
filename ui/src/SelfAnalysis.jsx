@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import { api, pollJob, fileClick } from "./api.js";
 import RcaPanel from "./RcaPanel.jsx";
@@ -28,6 +28,9 @@ const today = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 1
 const ddmmyyyy = (d) => (d ? d.split("-").reverse().join("/") : "");
 const cap = (s) => s[0] + s.slice(1).toLowerCase();
 
+// Minimum widths of the RCA screen columns (px): the RCA panel, the expanded RCA panel, the trend side, the left column when expanded.
+const RCA_MIN = 360, RCA_WIDE_MIN = 480, TREND_MIN = 560, LEFT_MIN = 300;
+
 export default function SelfAnalysis({ shop, onContext }) {
   const [opts, setOpts] = useState({ lines: [], machines: [], shifts: { A: "06:00-15:30", B: "15:30-00:00", C: "00:00-06:00" } });
   const [f, setF] = useState({ time_range: "current_day", from_date: today(), from_shift: "A", to_date: today(), to_shift: "A",
@@ -47,8 +50,23 @@ export default function SelfAnalysis({ shop, onContext }) {
   const [range, setRange] = useState(null);       // from_utc / to_utc of the last run
   const [confirm, setConfirm] = useState(null);   // report confirmation {items, have, missing}
   // user-adjustable widths (drag the handles; saved in this browser)
-  const [panelW, setPanelW, resetPanelW] = useWidth("rca_panel", 380, 300, 1000);   // normal RCA: right panel
-  const [leftW, setLeftW, resetLeftW] = useWidth("rca_left", 400, 280, 900);         // expanded RCA: left column
+  const [panelW, setPanelW, resetPanelW] = useWidth("rca_panel", 400, RCA_MIN, 1000);   // normal RCA: right panel
+  const [leftW, setLeftW, resetLeftW] = useWidth("rca_left", 420, LEFT_MIN, 900);        // expanded RCA: left column
+  // The widths are also limited by the space on screen, so neither side can be dragged below its minimum
+  // (user feedback 2026-12-16: the RCA panel and its graph collapsed while dragging).
+  const bodyRef = useRef(null);
+  const [bodyW, setBodyW] = useState(0);
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(([e]) => setBodyW(Math.round(e.contentRect.width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const panelMax = Math.max(RCA_MIN, bodyW - 12 - TREND_MIN);
+  const leftMax = Math.max(LEFT_MIN, bodyW - 12 - RCA_WIDE_MIN);
+  const effPanelW = Math.min(panelW, panelMax), effLeftW = Math.min(leftW, leftMax);
+  const stack = bodyW > 0 && bodyW < (wide ? LEFT_MIN + RCA_WIDE_MIN : TREND_MIN + RCA_MIN) + 12;   // too narrow: one column
 
   useEffect(() => { api.filters(shop.id).then((o) => setOpts((x) => ({ ...x, ...o }))).catch((e) => setErr(e.message)); }, [shop.id]);
   const lineMachines = useMemo(() => opts.machines.filter((m) => !f.line || m.line === f.line), [opts, f.line]);
@@ -194,8 +212,8 @@ export default function SelfAnalysis({ shop, onContext }) {
       {(rangeErr || err) && <div className="err">{rangeErr || err}</div>}
       {busy && <div className="busy"><span className="spin" /> {busy}</div>}
 
-      <div className={`body ${view === "rca" ? (wide ? "rca-wide" : "rca-layout") : ""}`}
-        style={view === "rca" ? { gridTemplateColumns: wide ? `${leftW}px 12px minmax(0, 1fr)` : `minmax(0, 1fr) 12px ${panelW}px` } : undefined}>
+      <div ref={bodyRef} className={`body ${view === "rca" ? (stack ? "rca-stack" : wide ? "rca-wide" : "rca-layout") : ""}`}
+        style={view === "rca" && !stack ? { gridTemplateColumns: wide ? `${effLeftW}px 12px minmax(${RCA_WIDE_MIN}px, 1fr)` : `minmax(${TREND_MIN}px, 1fr) 12px ${effPanelW}px` } : undefined}>
         {/* ── Left / main card ── */}
         <section className="card main">
           {view === "empty" && (
@@ -264,9 +282,9 @@ export default function SelfAnalysis({ shop, onContext }) {
           )}
         </section>
 
-        {view === "rca" && (wide
-          ? <Splitter width={leftW} setWidth={setLeftW} reset={resetLeftW} side="left" />
-          : <Splitter width={panelW} setWidth={setPanelW} reset={resetPanelW} side="right" />)}
+        {view === "rca" && !stack && (wide
+          ? <Splitter width={effLeftW} setWidth={(v) => setLeftW(Math.min(v, leftMax))} reset={resetLeftW} side="left" />
+          : <Splitter width={effPanelW} setWidth={(v) => setPanelW(Math.min(v, panelMax))} reset={resetPanelW} side="right" />)}
         {/* ── Right card ── */}
         <aside className="card side">
           {(view === "machines" || view === "alarms") && tiles && (
@@ -377,5 +395,7 @@ function Donut({ counts }) {
     </div>
   );
 }
+
+
 
 

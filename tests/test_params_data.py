@@ -302,3 +302,23 @@ def test_histogram_and_hour_bars(live):
     assert CC.chart_stats_for_ai(h).startswith("Histogram of") and "Bar chart, max by hour" in CC.chart_stats_for_ai(b)
 
 
+
+
+def test_raw_readings_keep_slot_extremes(live):
+    """The Raw Data line: real readings (M4 per slot). Every slot's lowest and highest reading must be among them,
+    with a timestamp inside that slot, and a short window keeps every reading."""
+    s, _ = live
+    p = "ServoCurrentPer_1_path1_TCH_250C"
+    out = PD.explore(_eq("TCH_250C"), [p], "2026-12-02 08:55:00", "2026-12-02 10:00:00", s)
+    raw, ser, b = out["raw"][p], out["series"][p], out["bucket_seconds"]
+    assert raw and ser and len(raw) <= 4 * len(ser)
+    assert [r[0] for r in raw] == sorted(r[0] for r in raw)
+    from datetime import datetime, timezone
+    for slot in ser:
+        a = int(datetime.strptime(slot["t"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc).timestamp() * 1000)
+        vals = [v for t, v in raw if a <= t < a + b * 1000]
+        assert vals, slot["t"]
+        assert min(vals) == pytest.approx(slot["min"]) and max(vals) == pytest.approx(slot["max"]), slot["t"]
+    short = PD.explore(_eq("TCH_250C"), [p], "2026-12-02 09:50:00", "2026-12-02 09:51:00", s)
+    assert len(short["raw"][p]) == sum(x["n"] for x in short["series"][p])      # 1 s slots: every reading kept
+

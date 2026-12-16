@@ -6,7 +6,13 @@ import XYChart from "./XYChart.jsx";
 import CategoryChart from "./CategoryChart.jsx";
 import { api, getMe, pollJob } from "./api.js";
 
-const TOGGLES = ["Alarms", "Warnings", "Min-Max Range", "Minimum Trend", "Maximum Trend", "Mean Trend", "Variance Trend"];
+const TOGGLES = ["Raw Data", "Alarms", "Warnings", "Min-Max Range", "Minimum Trend", "Maximum Trend", "Mean Trend", "Variance Trend"];
+const TOGGLE_TIPS = {
+  "Raw Data": "The real readings: in every time slot the first, last, lowest and highest reading with its own time, so peaks are exact. On by default.",
+  "Mean Trend": "Average of the readings in each time slot",
+  "Min-Max Range": "Band from the lowest to the highest reading in each time slot",
+  "Variance Trend": "Spread of the readings inside each time slot (standard deviation squared)",
+};
 // GENERATE windows, counted back from the alarm trigger (max 30 days). A short tail after the trigger shows the moment itself.
 const WINDOWS = [[10 / 60, "Last 10 min"], [0.5, "Last 30 min"], [1, "Last 1 h"], [3, "Last 3 h"], [6, "Last 6 h"], [12, "Last 12 h"],
   [24, "Last 24 h"], [72, "Last 3 days"], [168, "Last 7 days"], [360, "Last 15 days"], [720, "Last 30 days"]];
@@ -30,7 +36,7 @@ const ist = istMs;
 export default function Trend({ equipmentId, caseId, episode, compact, onThreshold }) {
   const [params, setParams] = useState([]);
   const [sel, setSel] = useState(["", "", "", ""]);
-  const [toggles, setToggles] = useState({ Alarms: true, "Mean Trend": true });
+  const [toggles, setToggles] = useState({ "Raw Data": true, Alarms: true });
   const [win, setWin] = useState(24);              // hours before the alarm, or "custom"; the inference runs once a day
   const [cust, setCust] = useState({ from: "", to: "" });
   const [mode, setMode] = useState("time");        // "time" | "cycles" | "xy" | "cat" (pie / bar / hist); set by the custom graph, GENERATE resets it to "time"
@@ -44,6 +50,7 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [data, setData] = useState(null);           // time trend + data.cycles
+  useEffect(() => { if (data) setToggles((t) => ({ ...t, "Raw Data": true })); }, [data]);   // every new load starts with the raw readings
   const [view, setView] = useState(() => localStorage.getItem("aug_trend_view") || "stacked");
   useEffect(() => { localStorage.setItem("aug_trend_view", view); }, [view]);
 
@@ -175,9 +182,13 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
         <div className="toggles">
           {TOGGLES.map((t) => (
             <button key={t} className={toggles[t] ? "tog on" : "tog"} disabled={t === "Warnings"}
-              title={t === "Warnings" ? "No warning events are stored with this data yet" : undefined}
+              title={t === "Warnings" ? "No warning events are stored with this data yet" : TOGGLE_TIPS[t]}
               onClick={() => setToggles({ ...toggles, [t]: !toggles[t] })}>{t}</button>
           ))}
+          <span className="sp" />
+          <div className="seg" role="group" aria-label="Chart view" title="Stacked: one panel per parameter. Overlay: all in one chart, each with its own scale.">
+            {[["stacked", "Stacked"], ["overlay", "Overlay"]].map(([k, l]) => <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>)}
+          </div>
         </div>
       )}
       <div className={`trend-box ${data ? "has" : ""}`}>

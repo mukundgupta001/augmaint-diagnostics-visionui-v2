@@ -10,6 +10,7 @@ const istTick = (span) => (ms) => {
   return span <= 36 * 3600e3 ? s.slice(11) : s.slice(5, 10).replace("-", "/") + " " + s.slice(11);
 };
 const fmt = (v) => (v == null ? "-" : Math.abs(v) >= 1000 ? Math.round(v).toLocaleString() : +Number(v).toFixed(2));
+const fmtDur = (s) => (s >= 3600 ? `${s / 3600} h` : s >= 60 ? `${s / 60} min` : `${s} s`);
 const YW = 56;            // y-axis width (keeps panels and the state strip aligned)
 
 // One series per parameter, with its OWN gaps: a slot gap > 2 x slot breaks the line; a lone reading becomes a dot.
@@ -41,28 +42,46 @@ const dotFor = (color) => (props) => (props.payload?.iso
   ? <circle key={`d${props.index}`} cx={props.cx} cy={props.cy} r={2.6} fill={color} stroke="#fff" strokeWidth={0.6} />
   : <g key={`d${props.index}`} />);
 
-function Tip({ active, payload, label, names }) {
-  if (!active || !payload?.length) return null;
-  const seen = new Set();
+// Real readings for the Raw Data line ([epoch ms, value] from the server); a gap > 2 slots breaks the line.
+function buildRaw(pts, bucketS) {
+  const gap = 2 * bucketS * 1000, out = [];
+  (pts || []).forEach(([x, r], i) => {
+    if (i && x - out[out.length - 1].x > gap) out.push({ x: out[out.length - 1].x + 1, r: null });
+    out.push({ x, r });
+  });
+  return out;
+}
+
+// Tooltip: the values are looked up by TIME for every parameter (recharts would take them by array index from each
+// line's own data, which mixes up parameters whose readings start at different times).
+function Tip({ active, label, at, only }) {
+  if (!active || label == null) return null;
+  const rows = at(label, only);
   return (
-    <div className="ttip"><b>{ist(label)} IST</b>
-      {payload.filter((p) => p.value != null && !seen.has(p.dataKey + p.name) && seen.add(p.dataKey + p.name)).map((p, i) => (
-        <div key={i} style={{ color: p.color || p.stroke }}>{p.name}: {Array.isArray(p.value) ? `${fmt(p.value[0])} to ${fmt(p.value[1])}` : fmt(p.value)}</div>
+    <div className="ttip"><b>{ist(rows[0]?.t ?? label)} IST</b>{rows[0] && <span className="muted"> · slot of {fmtDur(rows[0].bs)}</span>}
+      {rows.map((r) => (
+        <div key={r.p} style={{ color: r.color }}>{r.name}: {r.slot
+          ? <>mean {fmt(r.slot.m)} · min {fmt(r.slot.lo)} · max {fmt(r.slot.hi)}{r.var ? ` · variance ${fmt(r.slot.v)}` : ""}
+            <span className="muted"> · {r.slot.n} readings</span></>
+          : <span className="muted">no readings in this slot</span>}</div>
       ))}
-      {payload[0]?.payload?.n != null && <div className="muted">{payload[0].payload.n} raw readings in this slot</div>}
     </div>
   );
 }
 
 // Lines of one parameter (used by both views)
-function lines(rows, i, color, name, on, yId) {
+const SLOT_LINES = ["Min-Max Range", "Minimum Trend", "Maximum Trend", "Mean Trend"];
+function lines(rows, raw, i, color, name, on, yId) {
   const common = { data: rows, yAxisId: yId, isAnimationActive: false, dataKey: "m" };
+  const rawOn = on("Raw Data") || ![...SLOT_LINES, "Variance Trend"].some(on);    // nothing picked: show the raw readings
   return (
     <React.Fragment key={`l${i}`}>
+      {rawOn && raw?.length > 0 && <Line data={raw} yAxisId={yId} isAnimationActive={false} dataKey="r" name={`${name} raw`} stroke={color}
+        strokeWidth={1.1} strokeOpacity={on("Mean Trend") ? 0.45 : 0.95} dot={false} activeDot={false} />}
       {on("Min-Max Range") && <Area {...common} dataKey="rg" name={`${name} min-max`} stroke="none" fill={color} fillOpacity={0.14} />}
       {on("Minimum Trend") && <Line {...common} dataKey="lo" name={`${name} min`} stroke={color} strokeWidth={1} strokeOpacity={0.65} dot={false} />}
       {on("Maximum Trend") && <Line {...common} dataKey="hi" name={`${name} max`} stroke={color} strokeWidth={1} strokeOpacity={0.65} dot={false} />}
-      {(on("Mean Trend") || !["Min-Max Range", "Minimum Trend", "Maximum Trend", "Variance Trend"].some(on)) &&
+      {on("Mean Trend") &&
         <Line {...common} dataKey="m" name={`${name} mean`} stroke={color} strokeWidth={2} dot={dotFor(color)} activeDot={{ r: 3 }} />}
     </React.Fragment>
   );
@@ -76,10 +95,16 @@ export default function TrendChart({ data, sel, label, toggles, alarmX, alarmEnd
   const [z0, z1] = zoom || [t0, t1];
   const on = (t) => !!toggles[t];
   const varOn = on("Variance Trend");
-  const mainOn = ["Min-Max Range", "Minimum Trend", "Maximum Trend", "Mean Trend"].some(on);
+  const mainOn = [...SLOT_LINES, "Raw Data"].some(on);
   const showMain = mainOn || !varOn;                // only "Variance Trend" on: show the variance panels, not an empty chart
   const chosen = sel.filter(Boolean);
   const series = useMemo(() => Object.fromEntries(chosen.map((p) => [p, buildSeries(data.series[p], data.bucket_seconds)])), [data, sel]);
+  const raws = useMemo(() => Object.fromEntries(chosen.map((p) => [p, buildRaw(data.raw?.[p], data.bucket_seconds)])), [data, sel]);
+  const bySlot = useMemo(() => Object.fromEntries(chosen.map((p) => [p, new Map((series[p] || []).filter((r) => r.m != null).map((r) => [r.x, r]))])), [series]);
+  // hover time -> its slot (the raw line has points between slot starts, so the hovered x is not always a slot start)
+  const slotOf = (x) => Math.floor(x / (data.bucket_seconds * 1000)) * data.bucket_seconds * 1000;
+  const at = (x, only) => (only || chosen).filter((p) => series[p]?.length).map((p) => ({
+    p, name: label(p), color: PCOLORS[sel.indexOf(p)], slot: bySlot[p].get(slotOf(x)), var: varOn, t: slotOf(x), bs: data.bucket_seconds }));
   const inZoom = (rows) => rows.filter((r) => r.x >= z0 && r.x <= z1);
   // even time grid aligned to the server slots (pandas bins start at UTC midnight): tooltips match series points exactly
   const grid = useMemo(() => {
@@ -136,8 +161,8 @@ export default function TrendChart({ data, sel, label, toggles, alarmX, alarmEnd
               {xAxis(last)}
               <YAxis yAxisId="y" width={YW} tick={{ fontSize: 10, fill: color }} domain={yDomain(vis, ["m", "lo", "hi"], th)} tickFormatter={fmt} />
               <YAxis yAxisId="v" hide domain={[0, "auto"]} />
-              <Tooltip content={<Tip />} />
-              {lines(rows, i, color, label(p), on, "y")}
+              <Tooltip content={<Tip at={at} only={[p]} />} />
+              {lines(rows, raws[p], i, color, label(p), on, "y")}
               {th.map((t, j) => (
                 <ReferenceLine key={j} yAxisId="y" y={t.value} stroke="#475569" strokeDasharray="8 4"
                   label={{ value: `${t.alert_type || "limit"} ${t.value}`, fontSize: 9, fill: "#475569", position: "insideTopRight" }} />
@@ -163,8 +188,8 @@ export default function TrendChart({ data, sel, label, toggles, alarmX, alarmEnd
                 tick={{ fontSize: 10, fill: PCOLORS[i] }} domain={yDomain(inZoom(series[p]), ["m", "lo", "hi"], data.meta?.[p]?.thresholds)} tickFormatter={fmt} />;
             })}
             {withData.length === 0 && <YAxis yAxisId="y0" hide />}
-            <Tooltip content={<Tip />} />
-            {withData.map((p) => { const i = sel.indexOf(p); return lines(series[p], i, PCOLORS[i], label(p), on, `y${i}`); })}
+            <Tooltip content={<Tip at={at} />} />
+            {withData.map((p) => { const i = sel.indexOf(p); return lines(series[p], raws[p], i, PCOLORS[i], label(p), on, `y${i}`); })}
             {withData.length > 0 && marks(`y${sel.indexOf(withData[0])}`)}
           </ComposedChart>
         </ResponsiveContainer>
@@ -207,7 +232,7 @@ export default function TrendChart({ data, sel, label, toggles, alarmX, alarmEnd
                 <CartesianGrid strokeDasharray="3 3" stroke="#eef0f3" />
                 {xAxis(last)}
                 <YAxis yAxisId="y" width={YW} tick={{ fontSize: 10, fill: color }} domain={[0, "auto"]} tickFormatter={fmt} />
-                <Tooltip content={<Tip />} />
+                <Tooltip content={<Tip at={at} only={[p]} />} />
                 <Area data={rows} yAxisId="y" dataKey="v" name={`${label(p)} variance`} stroke={color} strokeWidth={1.6} fill={color} fillOpacity={0.14} dot={false} isAnimationActive={false} />
                 {hi && <ReferenceDot yAxisId="y" x={hi.x} y={hi.v} r={4.5} fill="#e11d2a" stroke="#fff" label={{ value: "max", position: "top", fontSize: 10, fill: "#b91c1c" }} />}
                 {lo && lo.x !== hi.x && <ReferenceDot yAxisId="y" x={lo.x} y={lo.v} r={4.5} fill="#16a34a" stroke="#fff" label={{ value: "min", position: "top", fontSize: 10, fill: "#15803d" }} />}
