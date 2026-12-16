@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { api, pollJob, getMe, currentChat } from "./api.js";
+import { api, pollJob, getMe, currentChat, fileClick } from "./api.js";
 import BotIcon from "./BotIcon.jsx";
 
 const MODEL_NAME = (m = "") => (m.includes("haiku") ? "Haiku 5.5" : m.includes("sonnet") ? "Sonnet 5.5" : m.includes("opus") ? "Opus 5.5"
@@ -165,7 +165,7 @@ export default function Chat({ context }) {
             <div key={i} className={`msg ${m.role}`}>
               {m.role === "assistant" && <div className="avatar"><BotIcon size={30} /></div>}
               <div className="bubble">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
+                <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noreferrer" onClick={fileClick(href)}>{children}</a> }}>{m.text}</ReactMarkdown>
                 {m.role === "assistant" && (
                   <div className="meta">
                     {m.deep_analysis && <span className="deepb">Deep analysis · approved by {m.route?.approved_by}</span>}
@@ -203,3 +203,5 @@ export default function Chat({ context }) {
     </div>
   );
 }
+
+

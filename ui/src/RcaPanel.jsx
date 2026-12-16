@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { api, openChat, getMe, currentChat } from "./api.js";
 import BotIcon from "./BotIcon.jsx";
+import AuthImg from "./AuthImg.jsx";
 import Splitter, { useWidth } from "./Splitter.jsx";
 
 // Figma step 4 (normal: Anomaly Graph card + Immediate actions card) and step 5/6 (⇤ expands: big graph in the
@@ -38,7 +39,7 @@ export default function RcaPanel({ card, episode, equipmentId, alarm, machine, w
   const graph = (
     <div className={`rca-box graph ${wide ? "big" : ""}`}>
       {wide ? null : <h4>Anomaly Graph</h4>}
-      {card.chart?.found ? <img className="anom" src={api.chartUrl(card.case_id)} alt="anomaly chart" />
+      {card.chart?.found ? <AuthImg className="anom" src={api.chartUrl(card.case_id)} path={`/api/v2/rca/${card.case_id}/chart`} alt="anomaly chart" />
         : <p className="muted">No chart for this alarm ({card.chart?.reason || "missing"}).</p>}
     </div>
   );
@@ -140,3 +141,5 @@ function Agent({ episode, alarm, machine, compact }) {
     </div>
   );
 }
+
+

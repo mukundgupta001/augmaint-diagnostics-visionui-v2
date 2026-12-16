@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
-import { api, pollJob } from "./api.js";
+import { api, pollJob, fileClick } from "./api.js";
 import RcaPanel from "./RcaPanel.jsx";
 import UpdateThreshold from "./UpdateThreshold.jsx";
 import Trend from "./Trend.jsx";
@@ -149,7 +149,7 @@ export default function SelfAnalysis({ shop, onContext }) {
     <>
       {report && (
         <div className="report-ok">Report ready ({report.incidents} alarms{report.new_diagnoses ? `, ${report.new_diagnoses} newly diagnosed` : ""}{report.skipped_over_cap ? `, ${report.skipped_over_cap} without an RCA card left out` : ""}):
-          &nbsp;<a href={report.html} target="_blank" rel="noreferrer">Open HTML</a> · <a href={report.pdf} target="_blank" rel="noreferrer">Download PDF</a></div>
+          &nbsp;<a href={report.html} target="_blank" rel="noreferrer" onClick={fileClick(report.html)}>Open HTML</a> · <a href={report.pdf} target="_blank" rel="noreferrer" onClick={fileClick(report.pdf)}>Download PDF</a></div>
       )}
       <button className="btn primary wide" onClick={askReport} disabled={!!busy}>Generate Report</button>
     </>
@@ -377,3 +377,5 @@ function Donut({ counts }) {
     </div>
   );
 }
+
+

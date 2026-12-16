@@ -1,4 +1,4 @@
-// Thin client for /api/v2. In the Augmaint shell, `params.getToken()` provides the Cognito id_token (P2);
+// Thin client for /api/v2. In the Augmaint shell, `params.getToken()` provides the Cognito id_token;
 // locally the user id goes in X-User-Id.
 let _base = "";
 let _user = "local-user";
@@ -16,10 +16,34 @@ export function configureApi({ baseUrl = "", user, getToken, role } = {}) {
   if (getToken) _getToken = getToken;
 }
 
-async function req(method, path, body) {
-  const headers = { "Content-Type": "application/json", "X-User-Id": _user };
+async function authHeaders(extra = {}) {
+  const headers = { "X-User-Id": _user, ...extra };
   if (_role) headers["X-User-Role"] = _role;
-  if (_getToken) headers.Authorization = `Bearer ${await _getToken()}`;
+  if (_getToken) headers.Authorization = await _getToken();   // Cognito id_token, sent raw like the Augmaint shell does (JWT authorizer)
+  return headers;
+}
+
+// True inside the Augmaint shell: files (report, chart) then need the token, which a plain link or <img> cannot send.
+export const needsAuthFetch = () => !!_getToken;
+export async function fetchBlobUrl(path) {
+  const r = await fetch(`${_base}${path}`, { headers: await authHeaders() });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return URL.createObjectURL(await r.blob());
+}
+export async function openFile(path) {
+  const w = window.open("", "_blank");                          // opened in the click, so pop-up blockers allow it
+  try { const u = await fetchBlobUrl(path); if (w) w.location.href = u; } catch (e) { if (w) w.close(); throw e; }
+}
+
+// onClick for report / file links: in the shell the file is fetched with the token; elsewhere the plain link works.
+export const fileClick = (href) => (e) => {
+  if (!needsAuthFetch() || !href || !href.startsWith("/api/")) return;
+  e.preventDefault();
+  openFile(href).catch((err) => alert(`Could not open the file: ${err.message}`));
+};
+
+async function req(method, path, body) {
+  const headers = await authHeaders({ "Content-Type": "application/json" });
   const r = await fetch(`${_base}/api/v2${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
@@ -78,3 +102,5 @@ export async function pollJob(id, onTick, everyMs = 3000, maxMs = 300000) {
     await new Promise((r) => setTimeout(r, everyMs));
   }
 }
+
+

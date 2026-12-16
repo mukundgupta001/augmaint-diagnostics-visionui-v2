@@ -25,3 +25,6 @@ tools/build_platform_kb.py
 # UI build + deps
 ui/node_modules/
 ui/dist/
+
+# embed build for the Augmaint shell (rebuilt by CI)
+ui/dist-embed/
