@@ -56,10 +56,16 @@ def client():
 # 1. Routing
 # ─────────────────────────────────────────────────────────────────────────────
 RATER_PROMPT = """Rate how hard this question to a factory maintenance assistant is. Reply with JSON only:
-{"level": "basic" | "normal" | "needs_report", "confidence": 0.0-1.0}
+{"level": "basic" | "normal" | "needs_report" | "off_topic", "confidence": 0.0-1.0}
 basic = greeting, thanks, help with the screen, meaning of a word or code, a simple count or list lookup.
 normal = needs reasoning: causes, why, what to check, comparisons, explaining a chart or an alarm.
-needs_report = asks to generate a report or run a new diagnosis."""
+needs_report = asks to generate a report or run a new diagnosis.
+off_topic = has nothing to do with this plant, its machines, alarms, maintenance, the knowledge base or how to use this app
+(for example HR or promotions, sports, news, jokes, general knowledge, personal questions, coding help)."""
+
+OFF_TOPIC_ANSWER = ("I can only help with this plant's maintenance data: alarms, RCA cards, machines and parameters, the "
+                    "knowledge base, and how to use this screen. I can't help with that question.\n\n"
+                    "You could ask, for example: \"How many alarms are open on this machine?\" or \"Why did this alarm trigger?\"")
 
 
 def route(text: str, user: Optional[str] = None) -> dict:
@@ -79,7 +85,10 @@ def route(text: str, user: Optional[str] = None) -> dict:
         raw = "".join(b.get("text", "") for b in r["output"]["message"]["content"])
         j = json.loads(raw[raw.find("{"): raw.rfind("}") + 1])
         lvl, conf = j.get("level", "normal"), float(j.get("confidence", 0))
-        if lvl == "basic" and conf < float(R.get("rater_min_confidence", 0.8)):
+        if lvl == "off_topic":
+            # sure it is off-topic: fixed reply, no model call. Unsure: Haiku (with the check as safety net), never Sonnet.
+            lvl = "off_topic" if conf >= float(R.get("off_topic_min_confidence", 0.7)) else "basic"
+        elif lvl == "basic" and conf < float(R.get("rater_min_confidence", 0.8)):
             lvl = "normal"
         return {"level": lvl, "by": "haiku_rater", "confidence": conf}
     except Exception as e:  # rater down -> go up, not down
@@ -327,8 +336,41 @@ def _duration_ok(v: float, unit: str, gaps: dict) -> bool:
     return any(abs(v - g) <= max(tol, 0.05 * g) for g in gaps[u])
 
 
+# Product / model names carry a version ("Sonnet 5.5", "Haiku 5.5", "Opus 5"): that is a name, not a measured value.
+_MODEL_VER = re.compile(r"(?i)\b(?:claude|opus|sonnet|haiku|ergo|bedrock|gpt|gemini|llama|nova)\b[\s\-_]*v?\d+(?:[.\-]\d+)*")
+
+
+@lru_cache(maxsize=1)
+def _config_numbers() -> frozenset:
+    """Numbers the assistant may quote from its own settings (limits, budgets, caps, model versions): they are facts about
+    the app, not about a machine, and are not in any tool result."""
+    out: set = set()
+
+    def walk(v):
+        if isinstance(v, bool):
+            return
+        if isinstance(v, (int, float)):
+            out.add(round(float(v), 1))
+        elif isinstance(v, str):
+            for a, b in re.findall(r"(?<!\d)(\d+)-(\d+)(?!\d)", v):          # claude-opus-5-5 -> 5.5
+                out.add(round(float(f"{a}.{b}"), 1))
+        elif isinstance(v, dict):
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, (list, tuple)):
+            for x in v:
+                walk(x)
+    try:
+        c = cfg()
+        for k in ("models", "limits", "budgets"):
+            walk(c.get(k))
+    except Exception:
+        logger.exception("config numbers")
+    return frozenset(out)
+
+
 def unsupported_numbers(answer: str, sources_text: str) -> list[str]:
-    allowed = set()
+    allowed = set(_config_numbers())
     gaps = _derived_durations(sources_text)
     for m in _DATE.finditer(sources_text):             # date parts in sources (year, day, hour) are fine to repeat
         for x in re.findall(r"\d+", m.group(0)):
@@ -339,7 +381,8 @@ def unsupported_numbers(answer: str, sources_text: str) -> list[str]:
         except ValueError:
             pass
     bad = []
-    body = re.sub(r"\[[^\]]*\]", " ", answer)          # source chips
+    body = _MODEL_VER.sub(" ", answer)                 # model names with a version are not measured values
+    body = re.sub(r"\[[^\]]*\]", " ", body)           # source chips
     body = re.sub(r"(?im)^\s*\d+[.)]\s", " ", body)    # list numbering
     body = re.sub(r"(?i)\bwhy\s*[1-5]\b|\b1\s*how\b|\b5\s*why\b", " ", body)
     # a duration that equals the gap between two source timestamps is derived, not invented
@@ -447,6 +490,10 @@ def build_chat_graph(store: ChatStore):
         return {"route": rt, "model": model_for(rt["level"]), "attempts": 0}
 
     def n_answer(st: Turn):
+        if (st.get("route") or {}).get("level") == "off_topic":
+            # no tools, no answer model: the fixed reply costs nothing beyond the rater call
+            return {"answer": OFF_TOPIC_ANSWER, "tool_log": [], "jobs": [], "check": {"sources_text": ""}, "attempts": 1,
+                    "usage": {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "usd": 0.0, "calls": 0}}
         hn = int(cfg().get("optimise", {}).get("history_messages", 10))
         msgs = [{"role": m["role"], "content": [{"text": m["text"]}]} for m in (st.get("history") or [])[-hn:]] if hn else []
         while msgs and msgs[0]["role"] != "user":       # Bedrock needs the first message to be the user

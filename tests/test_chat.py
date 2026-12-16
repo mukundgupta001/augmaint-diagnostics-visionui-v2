@@ -116,3 +116,31 @@ def test_sessions_expire_after_one_day(tmp_path):
     p = st._p(d["id"]); raw = p.read_text(encoding="utf-8").replace(str(d["created"]), str(time.time() - 25 * 3600))
     p.write_text(raw, encoding="utf-8")
     assert st.list_sessions("u1") == []
+
+
+def test_model_versions_are_not_invented_numbers():
+    """'Sonnet 5.5' / 'Haiku 5.5' in an answer about the assistant itself must not fail the number check (it used to,
+    which threw the cheap answer away and redid it on Sonnet)."""
+    ans = ("I use Claude Haiku 5.5 for simple questions, Sonnet 5.5 for normal chat and Opus 5.5 for reports. "
+           "Your daily cap is $6.00 and chats are limited to 3 open at a time.")
+    assert C.unsupported_numbers(ans, "") == []
+    assert C.unsupported_numbers("Downtime was 37 hours on Sonnet 5.5.", "") == ["37"]         # real values are still caught
+    assert C.unsupported_numbers("The load was 7.5 %.", "") == ["7.5"]
+
+
+def test_off_topic_gets_a_fixed_reply_without_a_model_call(monkeypatch):
+    calls = []
+
+    class FakeBedrock:
+        def converse(self, **kw):
+            calls.append(kw["modelId"])
+            return {"output": {"message": {"content": [{"text": '{"level": "off_topic", "confidence": 0.93}'}]}}, "usage": {"inputTokens": 150, "outputTokens": 12}}
+    monkeypatch.setattr(C, "client", lambda: FakeBedrock())
+    r = C.route("promotion kab guru")
+    assert r["level"] == "off_topic" and r["by"] == "haiku_rater"
+    assert len(calls) == 1 and "haiku" in calls[0]                               # only the tiny rater call
+    # unsure -> Haiku (basic), never Sonnet
+    monkeypatch.setattr(C, "client", lambda: type("F", (), {"converse": lambda self, **kw: {"output": {"message": {"content": [
+        {"text": '{"level": "off_topic", "confidence": 0.5}'}]}}, "usage": {}}})())
+    assert C.route("hmm something odd")["level"] == "basic"
+    assert C.model_for("off_topic") == C.cfg()["models"]["basic"]
