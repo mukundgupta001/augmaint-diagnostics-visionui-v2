@@ -4,6 +4,7 @@ import TrendChart, { PCOLORS, ist as istMs } from "./TrendChart.jsx";
 import CycleChart from "./CycleChart.jsx";
 import XYChart from "./XYChart.jsx";
 import CategoryChart from "./CategoryChart.jsx";
+import ValueCheck from "./ValueCheck.jsx";
 import { api, getMe, pollJob } from "./api.js";
 
 const TOGGLES = ["Raw Data", "Alarms", "Warnings", "Min-Max Range", "Minimum Trend", "Maximum Trend", "Mean Trend", "Variance Trend"];
@@ -18,6 +19,10 @@ const WINDOWS = [[10 / 60, "Last 10 min"], [0.5, "Last 30 min"], [1, "Last 1 h"]
   [24, "Last 24 h"], [72, "Last 3 days"], [168, "Last 7 days"], [360, "Last 15 days"], [720, "Last 30 days"]];
 const EXAMPLES = ["Overlay of the last 10 cycles", "First vs second selected parameter, 15 cycles", "Pie of production count by shift", "Bar chart of the maximum per day for 7 days", "Histogram of the first selected parameter"];
 const MAX_H = 720;                                                       // 30 days (user feedback 2026-12-15)
+// "After the alarm" windows (user feedback 2026-12-16, value realization): how the machine ran after the alarm.
+// [before h, after h]. The end is capped at now, so a new alarm shows everything recorded so far.
+const AFTER = { after15: [24, 360, "After the alarm: 15 days (with 1 day before)"], ba15: [360, 360, "15 days before vs 15 days after"] };
+const isAfter = (w) => typeof w === "string" && w in AFTER;
 const CYCLE_H = 48;                                                      // cycles are available for windows up to 48 h
 const afterH = (h) => Math.min(Math.max(h * 0.1, 2 / 60), MAX_H - h);   // 10 % after (min 2 min), total <= 30 days
 const dur = (h) => (h < 1 ? `${Math.round(h * 60)} min` : h >= 48 ? `${+(h / 24).toFixed(1)} days` : `${+h.toFixed(1)} h`);
@@ -49,7 +54,8 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
   useEffect(() => { getMe().then((m) => setPerm(m.permissions?.deep_analysis || null)); }, []);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [data, setData] = useState(null);           // time trend + data.cycles
+  const [data, setData] = useState(null);
+  const [loadedAfter, setLoadedAfter] = useState(0);   // hours after the alarm asked for by the loaded "after" window (0 = not an after window)           // time trend + data.cycles
   useEffect(() => { if (data) setToggles((t) => ({ ...t, "Raw Data": true })); }, [data]);   // every new load starts with the raw readings
   const [view, setView] = useState(() => localStorage.getItem("aug_trend_view") || "stacked");
   useEffect(() => { localStorage.setItem("aug_trend_view", view); }, [view]);
@@ -81,13 +87,16 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
     if (!ps.length) return setErr("Pick at least one parameter.");
     setErr(""); setBusy(true); setCustom(null); setMode("time");
     let from, to;
-    if (win === "custom") {
+    if (isAfter(win)) {
+      from = new Date(center.getTime() - AFTER[win][0] * 3600e3); to = new Date(Math.min(center.getTime() + AFTER[win][1] * 3600e3, Date.now()));
+    } else if (win === "custom") {
       if (custErr) { setBusy(false); return setErr(custErr); }
       from = new Date(istInputMs(cust.from)); to = new Date(istInputMs(cust.to));
     } else {
       from = new Date(center.getTime() - win * 3600e3); to = new Date(Math.min(center.getTime() + afterH(win) * 3600e3, Date.now()));
     }
     try {
+      setLoadedAfter(isAfter(win) ? AFTER[win][1] : 0);
       setData(await api.explore(equipmentId, { params: ps, from_utc: fmtUtc(from), to_utc: fmtUtc(to),
         focus_utc: episode?.start ? fmtUtc(utc(episode.start)) : null, max_cycles: 80 }));
     } catch (e) { setErr(e.message); setData(null); }
@@ -101,11 +110,13 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
     try {
       let dflt = {};
       if (win === "custom") { if (!custErr) dflt = { default_hours_before: Math.max(0, (center.getTime() - istInputMs(cust.from)) / 3600e3), default_hours_after: Math.max(0, (istInputMs(cust.to) - center.getTime()) / 3600e3) }; }
+      else if (isAfter(win)) dflt = { default_hours_before: AFTER[win][0], default_hours_after: Math.max(0, Math.min(AFTER[win][1], (Date.now() - center.getTime()) / 3600e3)) };
       else dflt = { default_hours_before: win, default_hours_after: afterH(win) };
       const r = await api.customTrend(equipmentId, { inferenceid: Math.round(Number(episode.inferenceid)), question: ask, case_id: caseId, selected: sel.filter(Boolean), ...dflt });
       const j = await pollJob(r.job_id, (x) => setBusy(x.progress || "Working..."), 3000, 600000);
       if (j.status === "failed") throw new Error(j.error);
       const out = j.result, sp = out.custom.spec;
+      setLoadedAfter(0);
       setData(out); setCustom(out.custom);
       setSel([0, 1, 2, 3].map((i) => sp.params[i] || ""));
       if (sp.cycles) setNcyc(sp.cycles);
@@ -142,9 +153,12 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
         {!compact && <button className="btn primary" onClick={onThreshold}>Update Threshold</button>}
       </div>
       <div className="gen-row">
-        <label className="fld sm">Window: <select value={win} onChange={(e) => setWin(e.target.value === "custom" ? "custom" : Number(e.target.value))}>
-          {WINDOWS.map(([h, l]) => <option key={h} value={h}>{l}</option>)}<option value="custom">Custom range (max 30 days)</option></select>
-          {!compact && win !== "custom" && <span className="muted small" title={`Counted back from the alarm trigger (${ist(center.getTime())} IST), plus ${dur(afterH(win))} after it`}>&nbsp;before the alarm</span>}</label>
+        <label className="fld sm">Window: <select value={win} onChange={(e) => setWin(e.target.value === "custom" || isAfter(e.target.value) ? e.target.value : Number(e.target.value))}>
+          <optgroup label="Before the alarm">{WINDOWS.map(([h, l]) => <option key={h} value={h}>{l}</option>)}</optgroup>
+          <optgroup label="After the alarm (value check)">{Object.entries(AFTER).map(([k, v]) => <option key={k} value={k}>{v[2]}</option>)}</optgroup>
+          <option value="custom">Custom range (max 30 days)</option></select>
+          {!compact && isAfter(win) && <span className="muted small" title={`From ${dur(AFTER[win][0])} before the alarm trigger (${ist(center.getTime())} IST) to ${dur(AFTER[win][1])} after it, or to now for a newer alarm`}>&nbsp;around the alarm</span>}
+          {!compact && win !== "custom" && !isAfter(win) && <span className="muted small" title={`Counted back from the alarm trigger (${ist(center.getTime())} IST), plus ${dur(afterH(win))} after it`}>&nbsp;before the alarm</span>}</label>
         <button className="btn primary gen" onClick={generate} disabled={!!busy || !sel.some(Boolean) || !!custErr} title={custErr || undefined}>{busy ? "Reading..." : "GENERATE"}</button>
       </div>
       {(mode === "cycles" || mode === "xy") && (
@@ -207,6 +221,7 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
                 {custom.spec.cycles ? `, the last ${custom.spec.cycles} cycles before the alarm` : ""}, window {dur(custom.spec.hours_before)} before to {dur(custom.spec.hours_after)} after the alarm.
                 Press GENERATE for the plain time trend again.</div>
             )}
+            {loadedAfter && data.split && <ValueCheck split={data.split} label={label} sel={sel} wantAfterH={loadedAfter} lastUtc={data.last_reading_utc} />}
             {mode === "cat" && custom?.chart && <CategoryChart chart={custom.chart} height={compact ? 260 : 320} />}
             {mode === "time" && (
               <TrendChart data={data} sel={sel} label={label} toggles={toggles} view={view} height={compact ? 260 : 340}

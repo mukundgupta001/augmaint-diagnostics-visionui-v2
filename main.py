@@ -627,6 +627,17 @@ _UI_DIST = APP_DIR / "ui" / "dist"
 if _UI_DIST.exists():
     app.mount("/diagnostics", StaticFiles(directory=str(_UI_DIST), html=True), name="diagnostics-ui")
 
+
+@app.middleware("http")
+async def _ui_cache_headers(request, call_next):
+    """The page itself must never be cached (a new build changes the file names it loads); the hashed files in
+    /assets never change, so they can be cached for good."""
+    resp = await call_next(request)
+    path = request.url.path
+    if path.startswith("/diagnostics"):
+        resp.headers["Cache-Control"] = "public, max-age=31536000, immutable" if "/assets/" in path else "no-cache, must-revalidate"
+    return resp
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Static frontend (serve the new UI)
 # ─────────────────────────────────────────────────────────────────────────────

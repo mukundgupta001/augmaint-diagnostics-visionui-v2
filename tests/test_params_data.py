@@ -322,3 +322,23 @@ def test_raw_readings_keep_slot_extremes(live):
     short = PD.explore(_eq("TCH_250C"), [p], "2026-12-02 09:50:00", "2026-12-02 09:51:00", s)
     assert len(short["raw"][p]) == sum(x["n"] for x in short["series"][p])      # 1 s slots: every reading kept
 
+
+
+def test_value_check_before_after_alarm(live):
+    """After-the-alarm value check: every reading lands on exactly one side of the alarm, state hours are real time
+    (not more than the window), and the newest reading is reported."""
+    s, _ = live
+    p = "McnPos_1_path1_TCH_250C"
+    focus = "2026-12-02 09:55:25"
+    out = PD.explore(_eq("TCH_250C"), [p], "2026-12-01 09:55:00", "2026-12-04 09:55:00", s, focus_utc=focus)
+    sp = out["split"]
+    assert sp and sp["focus_utc"] == focus
+    b, a = sp["before"], sp["after"]
+    assert b["params"][p]["n"] + a["params"][p]["n"] == sum(x["n"] for x in out["series"][p])
+    assert b["to_utc"] < focus <= a["from_utc"]
+    hours = sum(b["state_hours"].values()) + sum(a["state_hours"].values())
+    assert 0 < hours <= 72.1
+    assert abs(sum(b["state_share"].values()) - 100) < 0.5
+    assert out["last_reading_utc"] == a["to_utc"]
+    no_focus = PD.explore(_eq("TCH_250C"), [p], "2026-12-01 09:55:00", "2026-12-01 12:00:00", s)
+    assert no_focus["split"] is None

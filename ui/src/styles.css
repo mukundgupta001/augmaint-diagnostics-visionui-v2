@@ -296,3 +296,12 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .body.rca-stack { display: flex; flex-direction: column; gap: 12px; }
 .body.rca-stack > .card { width: 100%; }
 .toggles { align-items: center; } .toggles .sp { flex: 1; }
+/* after-the-alarm value check */
+.valuecheck { margin: 6px 8px 8px; border: 1px solid #bbf7d0; background: #f0fdf4; border-radius: 8px; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; }
+.vc-head { display: flex; gap: 10px; align-items: baseline; } .vc-head b { color: #14532d; }
+.vc-grid { display: flex; gap: 16px; flex-wrap: wrap; }
+.vc-table { border-collapse: collapse; font-size: 12px; background: #fff; flex: 1 1 340px; }
+.vc-table th, .vc-table td { border: 1px solid #e5e7eb; padding: 3px 8px; text-align: right; white-space: nowrap; }
+.vc-table th:first-child, .vc-table td:first-child { text-align: left; white-space: normal; }
+.vc-table td.up { color: #15803d; font-weight: 600; } .vc-table td.down { color: #b91c1c; font-weight: 600; }
+.dotc { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }

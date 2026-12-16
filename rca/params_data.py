@@ -318,9 +318,59 @@ class _Agg:
     Slots are epoch-aligned (floor), so the UI grid and the server slots coincide. Variance uses values shifted by the
     first reading of the parameter (no cancellation error for large numbers such as encoder positions)."""
 
-    def __init__(self, bucket_s: int):
+    def __init__(self, bucket_s: int, focus=None):
         self.b, self.parts, self.ref, self.states, self.rows = bucket_s, {}, {}, [], 0
         self.raw = {}                    # parameter -> frames of real readings kept per slot (first, last, min, max)
+        # before / after the alarm (exact, per reading): hours in each machine state, parameter sum / count / min / max
+        self.focus, self.last = focus, None
+        self.side = {k: {"state_s": {}, "p": {}, "first": None, "last": None} for k in ("before", "after")}
+
+    def _split(self, df, cols):
+        import pandas as pd
+        t = df["timestamp"]
+        self.last = t.max() if self.last is None else max(self.last, t.max())
+        if self.focus is None:
+            return
+        after = t >= self.focus
+        for k, m in (("before", ~after), ("after", after)):
+            if not m.any():
+                continue
+            s, tt = self.side[k], t[m]
+            s["first"] = tt.min() if s["first"] is None else min(s["first"], tt.min())
+            s["last"] = tt.max() if s["last"] is None else max(s["last"], tt.max())
+            for p in cols:
+                if p not in df:
+                    continue
+                v = df.loc[m, p].dropna()
+                if v.empty:
+                    continue
+                a = s["p"].setdefault(p, {"sum": 0.0, "n": 0, "min": None, "max": None})
+                a["sum"] += float(v.sum()); a["n"] += int(len(v))
+                a["min"] = float(v.min()) if a["min"] is None else min(a["min"], float(v.min()))
+                a["max"] = float(v.max()) if a["max"] is None else max(a["max"], float(v.max()))
+            if "condition" in df:
+                # time of each reading = gap to the next reading (capped at 10 x the usual gap, so data gaps do not count)
+                d = df.loc[m, ["timestamp", "condition"]].sort_values("timestamp")
+                dt = d["timestamp"].diff().shift(-1).dt.total_seconds()
+                med = float(dt.median()) if dt.notna().any() else 0.5
+                dt = dt.fillna(med).clip(lower=0, upper=10 * max(med, 0.5))
+                st = d["condition"].astype(str).str.upper().map(lambda x: STATE.get(x, "Idle")).where(d["condition"].notna())
+                for name, sec in dt.groupby(st).sum().items():
+                    s["state_s"][name] = s["state_s"].get(name, 0.0) + float(sec)
+
+    def split_summary(self):
+        if self.focus is None:
+            return None
+        out = {"focus_utc": self.focus.strftime("%Y-%m-%d %H:%M:%S")}
+        for k, s in self.side.items():
+            tot = sum(s["state_s"].values())
+            out[k] = {"from_utc": s["first"].strftime("%Y-%m-%d %H:%M:%S") if s["first"] is not None else None,
+                      "to_utc": s["last"].strftime("%Y-%m-%d %H:%M:%S") if s["last"] is not None else None,
+                      "state_hours": {n: round(v / 3600, 2) for n, v in sorted(s["state_s"].items(), key=lambda x: -x[1])},
+                      "state_share": {n: round(100 * v / tot, 1) for n, v in s["state_s"].items()} if tot else {},
+                      "params": {p: {"mean": _r(a["sum"] / a["n"]), "min": _r(a["min"]), "max": _r(a["max"]), "n": a["n"]}
+                                 for p, a in s["p"].items() if a["n"]}}
+        return out
 
     def _m4(self, t, v, slot):
         """Real readings that keep the shape of the line: in each slot the first, last, lowest and highest reading,
@@ -335,6 +385,7 @@ class _Agg:
         import pandas as pd
         slot = df["timestamp"].dt.floor(f"{self.b}s")
         self.rows += len(df)
+        self._split(df, cols)
         for p in cols:
             if p not in df:
                 continue
@@ -397,7 +448,7 @@ def _span_text(h: float) -> str:
 
 
 def trend(equipment: dict, params: list[str], from_utc: str, to_utc: str, settings: Optional[Settings] = None,
-          max_hours: int = MAX_SPAN_H, progress=None, collect: Optional[dict] = None) -> dict:
+          max_hours: int = MAX_SPAN_H, progress=None, collect: Optional[dict] = None, focus_utc: Optional[str] = None) -> dict:
     from concurrent.futures import ThreadPoolExecutor
     s = settings or Settings()
     params = [p for p in dict.fromkeys(params) if p][:MAX_PARAMS]
@@ -415,7 +466,8 @@ def trend(equipment: dict, params: list[str], from_utc: str, to_utc: str, settin
         raise ParamDataError(f"No raw data folder found for {machine} in the known layouts "
                              f"(MT-LINKi processed_data_new, Kepware processed_data, Robot_Pre_Processed, per-tag folders).")
     b = _bucket_seconds((t1 - t0).total_seconds())
-    agg, used, layouts, todo = _Agg(b), [], [], list(params)
+    focus = _ts(focus_utc) if focus_utc else None
+    agg, used, layouts, todo = _Agg(b, focus if focus is not None and t0 < focus < t1 else None), [], [], list(params)
     with _LOCK:                                    # one request at a time keeps memory and bandwidth bounded
         for src in sources:                        # next layout only for parameters still without readings
             if not todo:
@@ -483,7 +535,8 @@ def trend(equipment: dict, params: list[str], from_utc: str, to_utc: str, settin
     raw = {p: agg.raw_series(p) for p in series}
     missing = [p for p in params if p not in series]
     return {"machine": machine, "from_utc": t0.strftime("%Y-%m-%d %H:%M:%S"), "to_utc": t1.strftime("%Y-%m-%d %H:%M:%S"),
-            "bucket_seconds": b, "series": series, "raw": raw, "missing": missing, "states": agg.state_segments(),
+            "bucket_seconds": b, "series": series, "raw": raw, "missing": missing, "split": agg.split_summary(),
+            "last_reading_utc": agg.last.strftime("%Y-%m-%d %H:%M:%S") if agg.last is not None else None, "states": agg.state_segments(),
             "layout": "+".join(x["kind"] for x in layouts), "layouts": layouts, "source": where, "files": used,
             "raw_rows": int(agg.rows),
             "note": "Raw readings summarised per time slot (min / max / mean / std). raw = real readings, per slot the first, "
@@ -564,7 +617,8 @@ def explore(equipment: dict, params: list[str], from_utc: str, to_utc: str, sett
     machine = equipment.get("equipment_name") or ""
     with_cycles = t1 > t0 and (t1 - t0) <= timedelta(hours=MAX_CYCLE_HOURS) + timedelta(seconds=1)
     collect = {} if with_cycles else None
-    out = trend(equipment, params, from_utc, to_utc, settings, max_hours=max_hours, progress=progress, collect=collect)
+    out = trend(equipment, params, from_utc, to_utc, settings, max_hours=max_hours, progress=progress, collect=collect,
+                focus_utc=focus_utc)
     if not with_cycles:
         out["cycles"] = {"unavailable": f"Cycle view needs a window of {MAX_CYCLE_HOURS} hours or less. Choose a shorter window and press GENERATE."}
         return out
