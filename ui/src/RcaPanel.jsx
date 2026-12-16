@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { api, openChat, getMe, currentChat } from "./api.js";
 import BotIcon from "./BotIcon.jsx";
 import AuthImg from "./AuthImg.jsx";
+import Feedback from "./Feedback.jsx";
 
 // Figma step 4 (normal: Anomaly Graph card + Immediate actions card) and step 5/6 (⇤ expands the panel). Expanded, the
 // anomaly graph sits full width ABOVE the RCA text (user feedback 2026-12-16: side by side left too much free space and
@@ -53,6 +54,7 @@ export default function RcaPanel({ card, episode, equipmentId, alarm, machine, w
         <div className="rca-box scroll">{actions}</div>
         <Agent episode={episode} alarm={alarm} machine={machine} compact />
         {footer}
+        <Feedback card={card} hasReport={!!footer} />
       </div>
     );
   }
@@ -64,6 +66,7 @@ export default function RcaPanel({ card, episode, equipmentId, alarm, machine, w
       <div className="rca-box scroll wide-text">{actions}</div>
       <Agent episode={episode} alarm={alarm} machine={machine} />
       {footer}
+      <Feedback card={card} hasReport={!!footer} />
     </div>
   );
 }

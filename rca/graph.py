@@ -122,7 +122,7 @@ def build_graph(mode: str = "grounded", settings: Optional[Settings] = None, llm
     @_timed("assemble")
     def assemble(state: CaseState):
         chart, kb, ctx = state.get("chart") or {}, state.get("kb") or {}, state.get("context") or {}
-        ev = EV.build_evidence(state["alarm"], state["usecase"], chart, kb, ctx)
+        ev = EV.build_evidence(state["alarm"], state["usecase"], chart, kb, ctx, settings=s)
         g1 = bool(chart.get("found"))
         g2 = bool(kb.get("causes")) and bool(kb.get("checking_steps"))
         hint = "NO EVIDENCE" if not g1 else ("KB-BACKED" if g2 else "CHART ONLY")

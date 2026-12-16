@@ -60,11 +60,11 @@ def validate(raw_text: str, evidence: list[dict], kb: dict, badge_hint: str) -> 
             errors.append(f"Remove the filler '{m.group(0)}': name the most likely cause and the check that confirms it.")
             break
     for c in ans.claims:
-        if _ACTION.search(c.text) and "E-HIST" not in c.evidence_ids:
-            errors.append(f"Claim '{c.text[:70]}' states an action or outcome without citing E-HIST.")
+        if _ACTION.search(c.text) and not ({"E-HIST", "E-FB"} & set(c.evidence_ids)):
+            errors.append(f"Claim '{c.text[:70]}' states an action or outcome without citing E-HIST or E-FB.")
     for f in TEXT_FIELDS:
         m = _ACTION.search(getattr(ans, f) or "")
-        if m and not any("E-HIST" in c.evidence_ids for c in ans.claims):
+        if m and not any({"E-HIST", "E-FB"} & set(c.evidence_ids) for c in ans.claims):
             errors.append(f"{f} says '{m.group(0)}', an action or outcome that no evidence records.")
 
     # every claim cites existing evidence

@@ -89,6 +89,8 @@ export const api = {
   approvals: (status) => req("GET", `/approvals${status ? `?status=${status}` : ""}`),
   approval: (id) => req("GET", `/approvals/${id}`),
   decide: (id, approve, note = "") => req("POST", `/approvals/${id}/decision`, { approve, note }),
+  feedback: (caseId) => req("GET", `/rca/${encodeURIComponent(caseId)}/feedback`),
+  sendFeedback: (caseId, body) => req("POST", `/rca/${encodeURIComponent(caseId)}/feedback`, body),
   chartUrl: (caseId) => `${_base}/api/v2/rca/${caseId}/chart`,
 };
 

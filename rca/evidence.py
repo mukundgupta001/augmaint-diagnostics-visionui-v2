@@ -257,7 +257,7 @@ def _redact_kb_dict(kb: dict, alarm: dict) -> dict:
     return kb
 
 
-def build_evidence(alarm: dict, usecase: dict, chart: dict, kb: dict, ctx: dict) -> list[dict]:
+def build_evidence(alarm: dict, usecase: dict, chart: dict, kb: dict, ctx: dict, settings: Optional[Settings] = None) -> list[dict]:
     kb.update(_redact_kb_dict(kb, alarm))
     ev = [_item("E-ALARM", "alarm",
                 f"Alarm '{alarm.get('alarmname')}' on {alarm.get('equipment_name') or ''} ({alarm.get('equipment_id')}), "
@@ -303,4 +303,13 @@ def build_evidence(alarm: dict, usecase: dict, chart: dict, kb: dict, ctx: dict)
                         f"({h.get('n_30d', 0)} in 30 days), {h.get('false_alarms', 0)} marked false alarm, "
                         f"{h.get('human_comments', 0)} with a technician comment. Comments: {comments or 'none'}. "
                         f"This same alarm is stored {ctx.get('duplicate_rows', 0)} more time(s) (re-written by later daily runs)."))
+    # closed loop: what technicians reported for EARLIER alarms of this use case (never this alarm: it would be its own answer key)
+    try:
+        from .feedback import FeedbackStore
+        iid = str(alarm.get("inferenceid") or "").split(".")[0]
+        fb = FeedbackStore(settings).evidence_text((usecase or {}).get("code"), alarm, exclude_case=f"inf-{iid}" if iid else None)
+        if fb:
+            ev.append(_item("E-FB", "feedback", fb))
+    except Exception:                                   # feedback must never break a diagnosis
+        logger.exception("feedback evidence")
     return ev

@@ -22,7 +22,8 @@ Hard rules:
 2. Every claim in "claims" must cite the evidence ids it rests on (e.g. ["E-CHART", "E-KB-RULE"]).
 3. "cause_id" is the id of the MOST LIKELY cause from the KB cause list (E-KB-CAUSE-<id>). Always pick one, even when the evidence is thin; the report labels it "likely cause, unverified, confirm on the machine". Put up to 2 next most likely KB cause ids in "alternative_cause_ids". Use "UNKNOWN" ONLY when there is no KB cause list at all.
 3b. Do not write hedging filler such as "not enough information", "a lead, not a verdict", "cannot be determined", "I do not know the cause". Say what is most likely and what check confirms it.
-3c. Never say an action is planned, was done, was recorded or was replaced, unless that claim cites E-HIST (an earlier alarm's technician comment). The current alarm has no outcome yet.
+3c. Never say an action is planned, was done, was recorded or was replaced, unless that claim cites E-HIST (an earlier alarm's technician comment) or E-FB (technician feedback on earlier alarms). The current alarm has no outcome yet.
+3d. E-FB, when present, is what technicians reported for EARLIER alarms of this use case (which cause they found, what fixed it). Use it only to rank the KB causes, and say "technicians reported ..." when you rely on it. It is not proof for this alarm, and never name a cause that is not in the KB cause list.
 4. "quoted_threshold" is the alarm limit exactly as written in E-KB-RULE (a number). If E-KB-RULE is missing, use null.
 5. Any number you write in the text must come from the evidence or from what you read on the chart; put chart readings in chart_observations.values_read.
 6. Do not give severity, priority, confidence or downtime: the system computes them.

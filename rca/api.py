@@ -135,6 +135,76 @@ def rca_chart(case_id: str):
     return FileResponse(p, media_type="image/png")
 
 
+# ── RCA feedback: the closed loop (what was the real cause, what fixed it) ───────────────────────────────
+class FeedbackReq(BaseModel):
+    verdict: str                                     # correct | partly | wrong | not_checked
+    actual_cause: Optional[dict] = None              # {kind: likely|alternative|other|none, kb_cause_id, text}
+    action_taken: Optional[str] = Field(None, max_length=1500)
+    outcome: str = "unknown"                         # fixed | not_fixed | unknown
+    downtime_min: Optional[int] = None
+    false_alarm: bool = False
+    report_useful: str = "not_seen"                  # yes | no | not_seen
+    steps_useful: Optional[dict] = None              # {step number: true / false}
+    comment: Optional[str] = Field(None, max_length=1500)
+
+
+def _fb():
+    from .feedback import FeedbackStore
+    return FeedbackStore(SV.settings())
+
+
+def _fb_card(case_id: str) -> dict:
+    c = SV.CardStore(SV.settings()).get(case_id)
+    if not c:
+        raise HTTPException(404, "no RCA card with this id")
+    return c
+
+
+@router.get("/rca/{case_id}/feedback")
+def rca_feedback_get(case_id: str, x_user_id: Optional[str] = Header(None)):
+    """My latest feedback on this card + the counts of all reports for the same use case (the loop, shown on the card)."""
+    c = _fb_card(case_id)
+    st, user = _fb(), current_user(x_user_id)
+    code = (c.get("usecase") or {}).get("code")
+    return {"mine": st.mine(case_id, user), "this_card": st.summary(rows=[r for r in st.all_latest() if r["case_id"] == case_id]),
+            "usecase": code, "usecase_summary": st.summary(usecase=code) if code else None}
+
+
+@router.post("/rca/{case_id}/feedback")
+def rca_feedback_post(case_id: str, req: FeedbackReq, x_user_id: Optional[str] = Header(None), x_user_role: Optional[str] = Header(None)):
+    c = _fb_card(case_id)
+    user, role = current_user(x_user_id), current_role(x_user_role)
+    st = _fb()
+    try:
+        rec = st.add(c, user, role, req.model_dump())
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    code = (c.get("usecase") or {}).get("code")
+    return {"saved": True, "mine": rec, "usecase": code, "usecase_summary": st.summary(usecase=code) if code else None,
+            "note": "Thank you. The next diagnosis of this use case will see what you reported; the knowledge base owner reviews it before anything is added to the KB."}
+
+
+@router.get("/feedback/summary")
+def feedback_summary(usecase: Optional[str] = None, x_user_role: Optional[str] = Header(None)):
+    """Counts per use case for the KB owner (roles that can approve)."""
+    if not _perm(current_role(x_user_role), "approve"):
+        raise HTTPException(403, "Only a role that can approve requests may see the feedback summary.")
+    st = _fb()
+    rows = st.all_latest()
+    codes = sorted({r.get("usecase") for r in rows if r.get("usecase")})
+    return {"usecases": {k: st.summary(usecase=k, rows=rows) for k in codes if not usecase or k == usecase}}
+
+
+@router.get("/feedback/export")
+def feedback_export(x_user_role: Optional[str] = Header(None)):
+    """CSV of all feedback for the KB owner: what to review before changing a knowledge base (roles that can approve)."""
+    from fastapi.responses import Response
+    if not _perm(current_role(x_user_role), "approve"):
+        raise HTTPException(403, "Only a role that can approve requests may export the feedback.")
+    return Response(_fb().export_csv(), media_type="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=rca_feedback.csv"})
+
+
 class ReportReq(BaseModel):
     inferenceids: list[int] = Field(min_length=1, max_length=60)
     title: str = "Diagnostics report"
