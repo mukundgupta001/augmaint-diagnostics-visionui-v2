@@ -231,7 +231,7 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
                 {custom.spec.cycles ? `, the last ${custom.spec.cycles} cycles before the alarm` : ""}, window {dur(custom.spec.hours_before)} before to {dur(custom.spec.hours_after)} after the alarm.
                 Press GENERATE for the plain time trend again.</div>
             )}
-            {loadedAfter && data.split && <ValueCheck split={data.split} label={label} sel={sel} wantAfterH={loadedAfter} lastUtc={data.last_reading_utc} />}
+            {loadedAfter > 0 && data.split && <ValueCheck split={data.split} label={label} sel={sel} wantAfterH={loadedAfter} lastUtc={data.last_reading_utc} />}
             {mode === "cat" && custom?.chart && <CategoryChart chart={custom.chart} height={compact ? 260 : 320} />}
             {mode === "time" && (
               <TrendChart data={data} sel={sel} label={label} toggles={toggles} view={view} height={compact ? 260 : 340}
