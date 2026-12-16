@@ -4,9 +4,25 @@ import Chat from "./Chat.jsx";
 import Approvals from "./Approvals.jsx";
 import { getMe } from "./api.js";
 
+// Shops of the local trial (platform DB: iot-msil-shop / plant / location, checked 2026-12-16). Embedded in the
+// Augmaint shell, the shell's own Site / Location / Plant / Shop selection is used instead.
+export const TRIAL_SHOPS = [
+  { id: 7, name: "MC-GP5", plant: "PLT-GP1", location: "Gurgaon Powertrain" },
+  { id: 17, name: "MC-MP2", plant: "Engine", location: "Manesar Powertrain" },
+  { id: 31, name: "CAS-MP", plant: "Engine", location: "Manesar Powertrain" },
+];
+const pickShop = (id) => TRIAL_SHOPS.find((s) => String(s.id) === String(id));
+
 // Stand-alone shell that mimics the Augmaint header (Figma). Embedded in Augmaint, only <SelfAnalysis> + <Chat> render.
 export default function App({ embedded = false, shell = {} }) {
-  const [shop] = useState({ id: shell.shopId ?? 7, name: shell.shopName || "MC-GP5", plant: shell.plant || "PLT-GP1" });
+  const [shop, setShop] = useState(() => {
+    if (embedded) return { id: shell.shopId, name: shell.shopName || "", plant: shell.plant || "", location: shell.location || "" };
+    const want = new URLSearchParams(location.search).get("shop") || localStorage.getItem("aug_shop") || shell.shopId || 7;
+    return pickShop(want) || TRIAL_SHOPS[0];
+  });
+  useEffect(() => { if (!embedded) localStorage.setItem("aug_shop", String(shop.id)); }, [shop.id]);
+  const locations = [...new Set(TRIAL_SHOPS.map((s) => s.location))];
+  const choose = (s) => { if (s && s.id !== shop.id) { setShop(s); setCtx({ shop_id: s.id }); window.__augChatSid = null; } };
   const [ctx, setCtx] = useState({ shop_id: shop.id });   // screen context shared with the chat
   const [inbox, setInbox] = useState(false);
   const [me, setMe] = useState(null);
@@ -33,9 +49,13 @@ export default function App({ embedded = false, shell = {} }) {
             <span>Dashboard- AugMaint &nbsp;›&nbsp; Analysis: Self Analysis</span>
             <div className="loc">
               <span className="pill">Site: <b>MSIL</b> <em>⌄</em></span>
-              <span className="pill">Location: <b>Gurgaon Powertrain</b> <em>⌄</em></span>
-              <span className="pill">Plant: <b>{shop.plant}</b> <em>⌄</em></span>
-              <span className="pill">Shop: <b>{shop.name}</b> <em>⌄</em></span>
+              <label className="pill sel">Location:
+                <select aria-label="Location" value={shop.location} onChange={(e) => choose(TRIAL_SHOPS.find((s) => s.location === e.target.value))}>
+                  {locations.map((l) => <option key={l} value={l}>{l}</option>)}</select></label>
+              <span className="pill">Plant: <b>{shop.plant}</b></span>
+              <label className="pill sel">Shop:
+                <select aria-label="Shop" value={shop.id} onChange={(e) => choose(pickShop(e.target.value))}>
+                  {TRIAL_SHOPS.filter((s) => s.location === shop.location).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
             </div>
           </div>
           <nav className="tabs">
@@ -50,7 +70,7 @@ export default function App({ embedded = false, shell = {} }) {
           </nav>
         </>
       )}
-      <SelfAnalysis shop={shop} onContext={(c) => setCtx({ shop_id: shop.id, ...c })} />
+      <SelfAnalysis key={shop.id} shop={shop} onContext={(c) => setCtx({ shop_id: shop.id, ...c })} />
       <Chat context={ctx} />
       {inbox && <Approvals onClose={() => setInbox(false)} />}
     </div>

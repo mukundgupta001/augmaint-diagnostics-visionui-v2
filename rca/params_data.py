@@ -27,7 +27,7 @@ import pickle
 import re
 import threading
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from .config import Settings
@@ -85,7 +85,7 @@ def resolve_sources(s3, equipment: dict, s: Settings) -> list[dict]:
     matched without case / punctuation (Jig_8110 = JIG_8110). Cached per machine for 24 h (memory + _sources.json)."""
     eid = (equipment.get("equipment_id") or equipment.get("equipment_name") or "").upper()
     hit = _SRC_CACHE.get(eid)
-    if hit and time.time() - hit[0] < 86400:
+    if hit and time.time() - hit[0] < (86400 if hit[1] else 3600):
         return hit[1]
     fp = _cache_dir(s) / "_sources.json"
     disk = {}
@@ -94,7 +94,8 @@ def resolve_sources(s3, equipment: dict, s: Settings) -> list[dict]:
             disk = json.loads(fp.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             disk = {}
-    if eid in disk and time.time() - disk[eid]["ts"] < 86400 and isinstance(disk[eid].get("src"), list):
+    # a found folder is kept for 24 h; "no folder" only for 1 h (data for a new machine may arrive)
+    if eid in disk and isinstance(disk[eid].get("src"), list) and time.time() - disk[eid]["ts"] < (86400 if disk[eid]["src"] else 3600):
         _SRC_CACHE[eid] = (disk[eid]["ts"], disk[eid]["src"])
         return disk[eid]["src"]
     name = (equipment.get("equipment_name") or "").strip()
@@ -109,15 +110,20 @@ def resolve_sources(s3, equipment: dict, s: Settings) -> list[dict]:
     for top in dict.fromkeys([line, shop]):
         if top:
             cands.append(("kepware_tag", "tag", KEP, f"{top}/"))
-    src = []
+    src, failed = [], 0
     for kind, layout, bucket, parent in cands:
         try:
             m = next((d for d in _dirs(s3, bucket, parent) if _N(d) == want), None)
-        except Exception as e:                       # no access / no such prefix
-            logger.info("resolve %s %s: %s", bucket, parent, e)
+        except Exception as e:                       # no access, expired login, network
+            logger.warning("resolve %s %s: %s", bucket, parent, e)
+            failed += 1
             continue
         if m:
             src.append({"kind": kind, "layout": layout, "bucket": bucket, "prefix": f"{parent}{m}/", "folder": m})
+    if failed and not src:
+        # a lookup that could not list S3 is NOT "no folder": never remember it, so the next request tries again
+        raise ParamDataError(f"Could not list the raw data folders of {name} in S3 ({failed} of {len(cands)} lookups failed: "
+                             "no access or the AWS login expired). Please try again.")
     _SRC_CACHE[eid] = (time.time(), src)
     disk[eid] = {"ts": time.time(), "src": src}
     try:
@@ -125,6 +131,56 @@ def resolve_sources(s3, equipment: dict, s: Settings) -> list[dict]:
     except OSError:
         pass
     return src
+
+
+_COL_CACHE: dict = {}
+
+
+def available_columns(s3, equipment: dict, s: Settings) -> list[str]:
+    """Signals the machine actually records in S3: the header of its newest wide file (per wide layout) and its per-tag
+    folder names. Timestamp / cycle / state columns are left out. Cached per machine for 6 h (memory + _columns.json).
+    Needed because for some machines (for example the MC-MP2 gantries) the Parameter Master lists PLC fault bits while
+    S3 records servo load and axis position under other names."""
+    eid = (equipment.get("equipment_id") or equipment.get("equipment_name") or "").upper()
+    hit = _COL_CACHE.get(eid)
+    if hit and time.time() - hit[0] < 6 * 3600:
+        return hit[1]
+    fp = _cache_dir(s) / "_columns.json"
+    try:
+        disk = json.loads(fp.read_text(encoding="utf-8")) if fp.exists() else {}
+    except (OSError, json.JSONDecodeError):
+        disk = {}
+    if eid in disk and time.time() - disk[eid]["ts"] < 6 * 3600:
+        _COL_CACHE[eid] = (disk[eid]["ts"], disk[eid]["cols"])
+        return disk[eid]["cols"]
+    skip = {"timestamp", "time", "date", "condition", "operate", "cycle_start_time", "cycle_end_time", "none"}
+    cols: list[str] = []
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    for src in resolve_sources(s3, equipment, s):
+        if src["layout"] == "tag":
+            cols += _dirs(s3, src["bucket"], src["prefix"])
+            continue
+        newest = None
+        for back in range(0, 4):                     # newest file of the last few days, else of the whole folder
+            d = now - timedelta(days=back)
+            got = [o for o in s3.list_objects_v2(Bucket=src["bucket"], Prefix=f"{src['prefix']}{d.year}/{d.month}/{d.day}/").get("Contents", [])
+                   if o["Key"].endswith(".csv")]
+            if got:
+                newest = max(got, key=lambda o: o["LastModified"])
+                break
+        if newest is None:
+            got = [o for o in s3.list_objects_v2(Bucket=src["bucket"], Prefix=src["prefix"], MaxKeys=1000).get("Contents", []) if o["Key"].endswith(".csv")]
+            newest = max(got, key=lambda o: o["LastModified"]) if got else None
+        if newest is not None:
+            cols += _file_meta(s3, s, src["bucket"], newest["Key"], newest["ETag"].strip('"'), newest["Size"])["header"]
+    out = list(dict.fromkeys(c.strip() for c in cols if c and c.strip() and c.strip().lower() not in skip))
+    _COL_CACHE[eid] = (time.time(), out)
+    disk[eid] = {"ts": time.time(), "cols": out}
+    try:
+        fp.write_text(json.dumps(disk), encoding="utf-8")
+    except OSError:
+        pass
+    return out
 
 
 def _match_col(cols: list[str], param: str, machine: str) -> Optional[str]:
@@ -689,3 +745,4 @@ def stats_for_ai(out: dict, alarm_utc: Optional[str], labels: dict) -> str:
             dur[x["state"]] = dur.get(x["state"], 0) + 1
         lines.append("Machine state segments: " + ", ".join(f"{k} {v}" for k, v in dur.items()))
     return "\n".join(lines)
+

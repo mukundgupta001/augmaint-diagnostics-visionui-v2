@@ -342,3 +342,19 @@ def test_value_check_before_after_alarm(live):
     assert out["last_reading_utc"] == a["to_utc"]
     no_focus = PD.explore(_eq("TCH_250C"), [p], "2026-12-01 09:55:00", "2026-12-01 12:00:00", s)
     assert no_focus["split"] is None
+
+
+def test_mcmp2_gantry_signals_from_s3(live):
+    """MC-MP2 gantry NCA_GL3: the Parameter Master lists PLC fault bits only, S3 records servo load and axis position.
+    The selector must offer the S3 signals (marked has_data) and GENERATE must plot them."""
+    s, _ = live
+    from rca import api as A
+    r = A.parameters("EGNNCAGKN000GL3")
+    assert r["s3_checked"] and r["with_data"] > 0
+    s3sig = [x["name"] for x in r["rows"] if x["source"] == "s3"]
+    assert any("SERVO_LOAD" in n.upper() or "SERVO LOAD" in n.upper() for n in s3sig), s3sig[:10]
+    p = next(n for n in s3sig if n.upper().endswith("X_LEVEL_SERVO_LOAD"))
+    eq_id, eq, known = A._machine("EGNNCAGKN000GL3")
+    assert p in known
+    out = PD.explore(eq, [p], "2026-12-15 00:00:00", "2026-12-15 12:00:00", s)
+    assert out["series"][p] and out["raw"][p]

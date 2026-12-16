@@ -40,6 +40,7 @@ const ist = istMs;
 // together: Time / Cycles / X-Y, Stacked / Overlay, the toggles and the cycle count are then instant (no new request).
 export default function Trend({ equipmentId, caseId, episode, compact, onThreshold }) {
   const [params, setParams] = useState([]);
+  const [pinfo, setPinfo] = useState(null);           // {checked, withData, total}: how many signals have readings in S3
   const [sel, setSel] = useState(["", "", "", ""]);
   const [toggles, setToggles] = useState({ "Raw Data": true, Alarms: true });
   const [win, setWin] = useState(24);              // hours before the alarm, or "custom"; the inference runs once a day
@@ -64,7 +65,11 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
     setData(null); setErr("");
     api.parameters(equipmentId, caseId).then((r) => {
       setParams(r.rows);
-      const first = r.rows.filter((x) => x.model_signal).slice(0, 4).map((x) => x.name);
+      // the signals the alarm's model reads come first (even if the newest file lacks them: some are logged only now
+      // and then); with none, the first signals that have readings in S3
+      let first = r.rows.filter((x) => x.model_signal).slice(0, 4).map((x) => x.name);
+      if (!first.length) first = r.rows.filter((x) => x.has_data).slice(0, 2).map((x) => x.name);
+      setPinfo({ checked: r.s3_checked, withData: r.with_data, total: r.total });
       setSel([0, 1, 2, 3].map((i) => first[i] || ""));
     }).catch(() => setParams([]));
   }, [equipmentId, caseId]);
@@ -146,7 +151,12 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
           <label key={i} className={`pdrop ${noData(v) ? "nod" : ""}`} title={noData(v) ? "No data available for the selected range" : undefined}><i style={{ background: PCOLORS[i] }} />
             <select value={v} onChange={(e) => setSel(sel.map((x, j) => (j === i ? e.target.value : x)))}>
               <option value="">Parameter Name #{i + 1}</option>
-              {params.map((p) => <option key={p.name} value={p.name}>{p.display_name}{p.model_signal ? " ★" : ""}</option>)}
+              {[["Signals the alarm model reads", params.filter((p) => p.model_signal)], ["Signals with readings in S3", params.filter((p) => !p.model_signal && p.has_data !== false)],
+                ["No readings in the newest S3 file", params.filter((p) => !p.model_signal && p.has_data === false)]]
+                .filter(([, g]) => g.length).map(([lbl, g]) => (
+                  <optgroup key={lbl} label={pinfo?.checked ? lbl : "Parameters"}>
+                    {g.map((p) => <option key={p.name} value={p.name}>{p.display_name}{p.model_signal ? " ★" : ""}{p.source === "s3" ? " (S3)" : ""}</option>)}
+                  </optgroup>))}
             </select>
           </label>
         ))}

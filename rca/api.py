@@ -16,7 +16,10 @@ from pydantic import BaseModel, Field
 from . import service as SV
 from .chat_store import LimitError
 
+import logging
+
 router = APIRouter(prefix="/api/v2", tags=["diagnostics-v2"])
+logger = logging.getLogger("rca.api")
 _CHAT = {"svc": None}
 
 
@@ -158,24 +161,59 @@ def report(req: ReportReq, x_user_id: Optional[str] = Header(None)):
 
 @router.get("/parameters/{equipment_id}")
 def parameters(equipment_id: str, case_id: Optional[str] = None):
-    """Parameter Master display names for the RCA screen selectors; the signals the alarm's model reads come first."""
+    """Parameter selectors of the RCA screen: the signals the alarm's model reads first, then signals that have readings in
+    S3, then the rest. has_data = the name matches a column / tag the machine records in S3 (newest file). Signals that S3
+    records but the Parameter Master lacks are added (source "s3")."""
     import masters_context as mc
-    rows = mc._by_equipment("parameter").get(equipment_id.strip().upper(), [])
+    from .params_data import _match_col
+    eq_id = equipment_id.strip().upper()
+    rows = mc._by_equipment("parameter").get(eq_id, [])
+    eq = next((r for r in mc._read_csv("equipment") if (r.get("equipment_id") or "").upper() == eq_id), None) or {}
+    machine = eq.get("equipment_name") or ""
+    cols = _s3_signals(eq) if eq else []
+    used = set()
     first = []
     if case_id:
         c = SV.CardStore(SV.settings()).get(case_id) or {}
         code = (c.get("usecase") or {}).get("code") or ""
         first = [r.get("parameter_name") for r in mc._match_params(equipment_id, mc._usecase_signals(code), 15)]
-    out = [{"name": r.get("parameter_name"), "display_name": r.get("display_name"), "uom": r.get("uom"),
-            "model_signal": r.get("parameter_name") in first} for r in rows]
-    out.sort(key=lambda x: (not x["model_signal"], x["display_name"] or ""))
-    return {"rows": out[:400]}
+    out = []
+    for r in rows:
+        c = _match_col(cols, r.get("parameter_name") or "", machine) if cols else None
+        if c:
+            used.add(c)
+        out.append({"name": r.get("parameter_name"), "display_name": r.get("display_name"), "uom": r.get("uom"),
+                    "model_signal": r.get("parameter_name") in first, "has_data": bool(c) if cols else None, "source": "master"})
+    names = {x["name"] for x in out}
+    for c in cols:
+        if c not in used and c not in names:
+            out.append({"name": c, "display_name": _pretty(c, machine), "uom": "", "model_signal": False, "has_data": True, "source": "s3"})
+    out.sort(key=lambda x: (not x["model_signal"], x["has_data"] is False, x["display_name"] or ""))
+    return {"rows": out[:400], "s3_checked": bool(cols),
+            "with_data": sum(1 for x in out if x["has_data"]), "total": len(out)}
 
 
 class TrendReq(BaseModel):
     params: list[str] = Field(min_length=1, max_length=4)
     from_utc: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$")
     to_utc: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$")
+
+
+def _s3_signals(eq: dict) -> list[str]:
+    """Signal names the machine records in S3 (newest file header + per-tag folders); [] if S3 cannot be read."""
+    from .params_data import _s3, available_columns
+    try:
+        return available_columns(_s3(SV.settings()), eq, SV.settings())
+    except Exception as e:                            # S3 down / login expired: the Parameter Master list still works
+        logger.warning("S3 signal list for %s: %s", eq.get("equipment_name"), e)
+        return []
+
+
+def _pretty(col: str, machine: str) -> str:
+    """NCA_GL3_X_AXIS_POSITION -> X AXIS POSITION (S3 names that are not in the Parameter Master)."""
+    import re
+    c = re.sub(rf"^{re.escape(machine)}[_ ]?", "", col, flags=re.I) if machine else col
+    return re.sub(r"[_]+", " ", c).strip() or col
 
 
 def _machine(equipment_id: str):
@@ -185,6 +223,9 @@ def _machine(equipment_id: str):
     if not eq:
         raise HTTPException(404, "machine not in the Equipment Master")
     known = {r.get("parameter_name"): r for r in mc._by_equipment("parameter").get(eq_id, [])}
+    # signals recorded in S3 but missing from the Parameter Master can be plotted too (read-only, same files)
+    for c in _s3_signals(eq):
+        known.setdefault(c, {"parameter_name": c, "display_name": _pretty(c, eq.get("equipment_name") or ""), "uom": "", "source": "s3"})
     return eq_id, eq, known
 
 

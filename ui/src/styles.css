@@ -305,3 +305,4 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .vc-table th:first-child, .vc-table td:first-child { text-align: left; white-space: normal; }
 .vc-table td.up { color: #15803d; font-weight: 600; } .vc-table td.down { color: #b91c1c; font-weight: 600; }
 .dotc { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.pill.sel select { border: none; background: none; font: inherit; font-weight: 700; color: inherit; cursor: pointer; padding: 0 2px; } .pill.sel { display: inline-flex; align-items: center; gap: 4px; }
