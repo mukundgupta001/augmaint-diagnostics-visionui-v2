@@ -306,3 +306,9 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .vc-table td.up { color: #15803d; font-weight: 600; } .vc-table td.down { color: #b91c1c; font-weight: 600; }
 .dotc { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
 .pill.sel select { border: none; background: none; font: inherit; font-weight: 700; color: inherit; cursor: pointer; padding: 0 2px; } .pill.sel { display: inline-flex; align-items: center; gap: 4px; }
+/* show / hide checkbox per parameter picker */
+.pdrop .pchk { margin: 0; width: 15px; height: 15px; flex: none; accent-color: var(--navy); cursor: pointer; }
+.pdrop .pchk:disabled { cursor: default; opacity: .45; }
+.pdrop.off { background: #f8fafc; border-style: dashed; } .pdrop.off i { opacity: .35; } .pdrop.off select { color: #94a3b8; text-decoration: line-through; }
+.pnote { margin: 6px 8px; padding: 6px 10px; border: 1px dashed #cbd5e1; border-radius: 6px; font-size: 12px; color: #475569; background: #f8fafc; }
+.pnote.err { border-color: #fca5a5; background: #fff7f7; color: #b91c1c; }

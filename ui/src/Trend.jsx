@@ -42,6 +42,7 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
   const [params, setParams] = useState([]);
   const [pinfo, setPinfo] = useState(null);           // {checked, withData, total}: how many signals have readings in S3
   const [sel, setSel] = useState(["", "", "", ""]);
+  const [on, setOn] = useState([true, true, true, true]);   // checkbox per picker: show / hide that parameter (no new read)
   const [toggles, setToggles] = useState({ "Raw Data": true, Alarms: true });
   const [win, setWin] = useState(24);              // hours before the alarm, or "custom"; the inference runs once a day
   const [cust, setCust] = useState({ from: "", to: "" });
@@ -70,7 +71,7 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
       let first = r.rows.filter((x) => x.model_signal).slice(0, 4).map((x) => x.name);
       if (!first.length) first = r.rows.filter((x) => x.has_data).slice(0, 2).map((x) => x.name);
       setPinfo({ checked: r.s3_checked, withData: r.with_data, total: r.total });
-      setSel([0, 1, 2, 3].map((i) => first[i] || ""));
+      setSel([0, 1, 2, 3].map((i) => first[i] || "")); setOn([true, true, true, true]);
     }).catch(() => setParams([]));
   }, [equipmentId, caseId]);
   useEffect(() => {
@@ -89,6 +90,7 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
   })();
   async function generate() {
     const ps = sel.filter(Boolean);
+    setErr("");
     if (!ps.length) return setErr("Pick at least one parameter.");
     setErr(""); setBusy(true); setCustom(null); setMode("time");
     let from, to;
@@ -117,20 +119,20 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
       if (win === "custom") { if (!custErr) dflt = { default_hours_before: Math.max(0, (center.getTime() - istInputMs(cust.from)) / 3600e3), default_hours_after: Math.max(0, (istInputMs(cust.to) - center.getTime()) / 3600e3) }; }
       else if (isAfter(win)) dflt = { default_hours_before: AFTER[win][0], default_hours_after: Math.max(0, Math.min(AFTER[win][1], (Date.now() - center.getTime()) / 3600e3)) };
       else dflt = { default_hours_before: win, default_hours_after: afterH(win) };
-      const r = await api.customTrend(equipmentId, { inferenceid: Math.round(Number(episode.inferenceid)), question: ask, case_id: caseId, selected: sel.filter(Boolean), ...dflt });
+      const r = await api.customTrend(equipmentId, { inferenceid: Math.round(Number(episode.inferenceid)), question: ask, case_id: caseId, selected: sel.filter((v, i) => v && on[i]), ...dflt });
       const j = await pollJob(r.job_id, (x) => setBusy(x.progress || "Working..."), 3000, 600000);
       if (j.status === "failed") throw new Error(j.error);
       const out = j.result, sp = out.custom.spec;
       setLoadedAfter(0);
       setData(out); setCustom(out.custom);
-      setSel([0, 1, 2, 3].map((i) => sp.params[i] || ""));
+      setSel([0, 1, 2, 3].map((i) => sp.params[i] || "")); setOn([true, true, true, true]);
       if (sp.cycles) setNcyc(sp.cycles);
       if (out.custom.chart && ["pie", "bar", "hist"].includes(sp.plot)) setMode("cat");
       else if (sp.plot === "xy") { setXy({ x: sp.x, y: sp.y }); setPerCycle(true); setMode("xy"); }      // per-cycle paths whenever cycles exist (slot means hide fast relationships)
       else setMode(sp.cycles ? "cycles" : "time");
       setWin("custom");                                        // the window box now shows what the chart shows
       setCust({ from: msToIstInput(utc(out.from_utc).getTime()), to: msToIstInput(utc(out.to_utc).getTime()) });
-    } catch (e) { setErr(e.message); setData(null); }
+    } catch (e) { setErr(data ? `Create graph failed: ${e.message || "no answer from the server"}. The chart below is unchanged.` : e.message); }   // keep what is loaded
     finally { setBusy(false); }
   }
 
@@ -139,7 +141,12 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
   const t0 = data ? utc(data.from_utc).getTime() : null, t1 = data ? utc(data.to_utc).getTime() : null;
   const noData = (p) => !!data && !!p && !(data.series[p]?.length);
   const cyc = data?.cycles?.cycles ? data.cycles : null;          // cycles of the loaded window (null = not available)
-  const chosen = sel.filter(Boolean);
+  // what the charts show: ticked pickers whose parameter is in the loaded data (colours stay tied to the picker)
+  const loadedSet = data ? new Set([...Object.keys(data.series || {}), ...(data.missing || [])]) : null;
+  const vis = sel.map((v, i) => (v && on[i] && (!loadedSet || loadedSet.has(v)) ? v : ""));
+  const notLoaded = data ? sel.filter((v, i) => v && on[i] && !loadedSet.has(v)) : [];
+  const allOff = sel.some(Boolean) && !sel.some((v, i) => v && on[i]);
+  const chosen = vis.filter(Boolean);
   const yE = chosen.includes(xy.y) ? xy.y : chosen[0];            // X-Y axes: Y first parameter, X second, unless chosen
   const xE = chosen.includes(xy.x) && xy.x !== yE ? xy.x : chosen.find((p) => p !== yE) || "";
   const cycOptions = [...new Set([5, 10, 15, 20, 40, ncyc])].sort((a, b) => a - b);
@@ -148,8 +155,13 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
     <div className="trend">
       <div className={`psel ${compact ? "two" : ""}`}>
         {sel.map((v, i) => (
-          <label key={i} className={`pdrop ${noData(v) ? "nod" : ""}`} title={noData(v) ? "No data available for the selected range" : undefined}><i style={{ background: PCOLORS[i] }} />
-            <select value={v} onChange={(e) => setSel(sel.map((x, j) => (j === i ? e.target.value : x)))}>
+          <div key={i} className={`pdrop ${noData(v) && on[i] ? "nod" : ""} ${v && !on[i] ? "off" : ""}`} title={noData(v) ? "No data available for the selected range" : undefined}>
+            <input type="checkbox" className="pchk" checked={!!v && on[i]} disabled={!v}
+              aria-label={v ? `Show ${label(v)} on the chart` : `Parameter #${i + 1} (pick one first)`}
+              title={v ? (on[i] ? "Shown on the chart: untick to hide it (no new read)" : "Hidden: tick to show it again") : "Pick a parameter first"}
+              onChange={(e) => setOn(on.map((x, j) => (j === i ? e.target.checked : x)))} />
+            <i style={{ background: PCOLORS[i] }} />
+            <select value={v} aria-label={`Parameter #${i + 1}`} onChange={(e) => { setSel(sel.map((x, j) => (j === i ? e.target.value : x))); setOn(on.map((x, j) => (j === i ? true : x))); }}>
               <option value="">Parameter Name #{i + 1}</option>
               {[["Signals the alarm model reads", params.filter((p) => p.model_signal)], ["Signals with readings in S3", params.filter((p) => !p.model_signal && p.has_data !== false)],
                 ["No readings in the newest S3 file", params.filter((p) => !p.model_signal && p.has_data === false)]]
@@ -158,7 +170,7 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
                     {g.map((p) => <option key={p.name} value={p.name}>{p.display_name}{p.model_signal ? " ★" : ""}{p.source === "s3" ? " (S3)" : ""}</option>)}
                   </optgroup>))}
             </select>
-          </label>
+          </div>
         ))}
         {!compact && <button className="btn primary" onClick={onThreshold}>Update Threshold</button>}
       </div>
@@ -217,7 +229,8 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
       )}
       <div className={`trend-box ${data ? "has" : ""}`}>
         {busy && <div className="trend-empty"><span className="spin" /> {typeof busy === "string" ? `${busy}...` : "Reading raw parameter data from S3 once (first time for a day: about 5 to 30 s)..."}</div>}
-        {!busy && err && <div className="trend-empty err">{err}</div>}
+        {!busy && err && !data && <div className="trend-empty err">{err}</div>}
+        {!busy && err && data && <div className="pnote err" role="alert">{err} <a className="link" onClick={() => setErr("")}>Dismiss</a></div>}
         {!busy && !err && !data && (
           <div className="trend-empty"><b>Parameter trend</b>
             <p className="muted">Pick up to 4 parameters and press <b>GENERATE</b>. The readings come from the machine's raw data files in S3
@@ -231,14 +244,18 @@ export default function Trend({ equipmentId, caseId, episode, compact, onThresho
                 {custom.spec.cycles ? `, the last ${custom.spec.cycles} cycles before the alarm` : ""}, window {dur(custom.spec.hours_before)} before to {dur(custom.spec.hours_after)} after the alarm.
                 Press GENERATE for the plain time trend again.</div>
             )}
-            {loadedAfter > 0 && data.split && <ValueCheck split={data.split} label={label} sel={sel} wantAfterH={loadedAfter} lastUtc={data.last_reading_utc} />}
+            {loadedAfter > 0 && data.split && <ValueCheck split={data.split} label={label} sel={vis} wantAfterH={loadedAfter} lastUtc={data.last_reading_utc} />}
             {mode === "cat" && custom?.chart && <CategoryChart chart={custom.chart} height={compact ? 260 : 320} />}
-            {mode === "time" && (
-              <TrendChart data={data} sel={sel} label={label} toggles={toggles} view={view} height={compact ? 260 : 340}
+            {(allOff || notLoaded.length > 0) && (
+              <div className="pnote">{allOff ? "All parameters are unticked. Tick a parameter above to show it."
+                : <>Not loaded yet: <b>{notLoaded.map(label).join(", ")}</b>. Press <b>GENERATE</b> to read it.</>}</div>
+            )}
+            {mode === "time" && !allOff && chosen.length > 0 && (
+              <TrendChart data={data} sel={vis} label={label} toggles={toggles} view={view} height={compact ? 260 : 340}
                 alarmX={alarmX} alarmEnd={episode?.end ? utc(episode.end).getTime() : null} />
             )}
             {mode === "cycles" && (cyc
-              ? <CycleChart cyc={cyc} sel={sel} label={label} ncyc={ncyc} focusMs={alarmX} />
+              ? <CycleChart cyc={cyc} sel={vis} label={label} ncyc={ncyc} focusMs={alarmX} />
               : <div className="trend-empty">{data.cycles?.unavailable || "No cycles in this window."}</div>)}
             {mode === "xy" && <XYChart data={data} cyc={cyc} xp={xE} yp={yE} perCycle={perCycle && !!cyc} ncyc={ncyc} focusMs={alarmX} label={label} />}
             <div className="trend-src muted small">
