@@ -35,6 +35,8 @@ from .config import Settings
 logger = logging.getLogger("rca.params_data")
 
 MTL = os.getenv("RCA_PARAM_BUCKET", "de-iot-prod-s3-augmaint-mtlinki-data")
+# Folder in front of every data path, e.g. "ai-diagnostic/" when the data was copied into a dev bucket next to other data.
+DATA_PREFIX = os.getenv("RCA_DATA_PREFIX", "")
 KEP = os.getenv("RCA_KEPWARE_BUCKET", "de-iot-prod-s3-augmaint-kepware-augmaint")
 MAX_SPAN_H = int(os.getenv("RCA_PARAM_MAX_SPAN_H", "720"))         # GENERATE: custom range up to 30 days (2026-12-15)
 MAX_SPAN_CUSTOM_H = int(os.getenv("RCA_PARAM_MAX_CUSTOM_H", "264"))  # Opus custom trend: 10 days before + 1 day after
@@ -56,8 +58,10 @@ def _N(s: str) -> str:
 
 def _s3(s: Settings):
     import boto3
+    from botocore.config import Config
     sess = boto3.Session(profile_name=s.s3_profile, region_name=s.region) if s.s3_profile else boto3.Session(region_name=s.region)
-    return sess.client("s3")
+    # the office proxy sometimes drops a connection under parallel reads: retry more, wait longer, allow the 4 parallel readers
+    return sess.client("s3", config=Config(retries={"max_attempts": 10, "mode": "standard"}, connect_timeout=20, read_timeout=120, max_pool_connections=16))
 
 
 def _dirs(s3, bucket: str, prefix: str) -> list[str]:
@@ -103,13 +107,13 @@ def resolve_sources(s3, equipment: dict, s: Settings) -> list[dict]:
     want = _N(name)
     cands = []
     if line:
-        cands.append(("mtlinki", "wide", MTL, f"processed_data_new/{line}/"))
+        cands.append(("mtlinki", "wide", MTL, f"{DATA_PREFIX}processed_data_new/{line}/"))
     if shop and line:
-        cands += [("kepware_processed", "wide", KEP, f"processed_data/{shop}/{line}/"),
-                  ("kepware_robot", "wide", KEP, f"Robot_Pre_Processed/{shop}/{line}/")]
+        cands += [("kepware_processed", "wide", KEP, f"{DATA_PREFIX}processed_data/{shop}/{line}/"),
+                  ("kepware_robot", "wide", KEP, f"{DATA_PREFIX}Robot_Pre_Processed/{shop}/{line}/")]
     for top in dict.fromkeys([line, shop]):
         if top:
-            cands.append(("kepware_tag", "tag", KEP, f"{top}/"))
+            cands.append(("kepware_tag", "tag", KEP, f"{DATA_PREFIX}{top}/"))
     src, failed = [], 0
     for kind, layout, bucket, parent in cands:
         try:

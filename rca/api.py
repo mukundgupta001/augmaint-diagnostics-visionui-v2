@@ -286,6 +286,14 @@ def _pretty(col: str, machine: str) -> str:
     return re.sub(r"[_]+", " ", c).strip() or col
 
 
+def _s3_error(e: Exception) -> str:
+    """Plain message for a failed raw-data read: a network / proxy drop is not a data problem and a retry usually works."""
+    n = type(e).__name__
+    if any(k in n for k in ("Proxy", "Connect", "Timeout", "EndpointConnection")):
+        return "The raw data could not be reached just now (office network or proxy hiccup, nothing is wrong with the data). Please press GENERATE again."
+    return f"Parameter data unavailable: {n}: {str(e)[:200]}"
+
+
 def _machine(equipment_id: str):
     import masters_context as mc
     eq_id = equipment_id.strip().upper()
@@ -329,7 +337,7 @@ def parameter_trend(equipment_id: str, req: TrendReq):
     except ParamDataError as e:
         raise HTTPException(422, str(e))
     except Exception as e:
-        raise HTTPException(503, f"Parameter data unavailable: {type(e).__name__}: {str(e)[:200]}")
+        raise HTTPException(503, _s3_error(e))
     return _trend_meta(out, eq_id, known, req.params)
 
 
@@ -378,7 +386,7 @@ def parameter_explore(equipment_id: str, req: ExploreReq):
     except ParamDataError as e:
         raise HTTPException(422, str(e))
     except Exception as e:
-        raise HTTPException(503, f"Parameter data unavailable: {type(e).__name__}: {str(e)[:200]}")
+        raise HTTPException(503, _s3_error(e))
     return _trend_meta(out, eq_id, known, req.params)
 
 
