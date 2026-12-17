@@ -327,3 +327,8 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .fbk-actions { display: flex; gap: 8px; margin-top: 4px; } .fbk-done { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; } .fbk-note { color: #166534; font-size: 12px; }
 .fbk-form label.fld, .fbk-steps label.fld { border: none; padding: 1px 0; background: none; box-shadow: none; }
 .fbk-steps label.fld { align-items: flex-start; gap: 6px; font-size: 12px; }
+/* short action text with "more" */
+.clip-more { color: var(--navy); font-size: 11.5px; font-weight: 600; cursor: pointer; white-space: nowrap; text-decoration: underline dotted; }
+.clip-more:hover { text-decoration: underline; } .clip-more:focus-visible { outline: 2px solid #818cf8; border-radius: 3px; }
+.clip-tool { color: #64748b; font-size: 11.5px; }
+.steps-short li, .rca-box ul li { margin-bottom: 2px; }

@@ -3,6 +3,7 @@ import { api, openChat, getMe, currentChat } from "./api.js";
 import BotIcon from "./BotIcon.jsx";
 import AuthImg from "./AuthImg.jsx";
 import Feedback from "./Feedback.jsx";
+import Clip from "./Clip.jsx";
 
 // Figma step 4 (normal: Anomaly Graph card + Immediate actions card) and step 5/6 (⇤ expands the panel). Expanded, the
 // anomaly graph sits full width ABOVE the RCA text (user feedback 2026-12-16: side by side left too much free space and
@@ -76,18 +77,20 @@ function Actions({ r, card, parts, full, onDiagnose }) {
   return (
     <>
       <h4>Immediate actions</h4>
-      <ul>{(r.what_to_do_now || []).slice(0, 8).map((s) => <li key={s.step}>{s.action}{s.tool ? ` (${s.tool})` : ""}</li>)}</ul>
+      <ul className="steps-short">{(r.what_to_do_now || []).slice(0, 8).map((s) => <li key={s.step}><Clip text={s.action} max={85} tool={s.tool} /></li>)}</ul>
       {lc.cause && (
         <div className="likely">
           <div className="lbl">{lc.label || "Likely cause"}</div>
           <div className="cause">{lc.cause}</div>
-          {lc.how_to_verify && <div><b>How to confirm:</b> {lc.how_to_verify}</div>}
+          {lc.how_to_verify && <div><b>How to confirm:</b> <Clip text={lc.how_to_verify} max={110} /></div>}
           {r.alternative_causes?.length > 0 && <div><b>Other possible causes:</b>
-            <ul>{r.alternative_causes.map((a) => <li key={a.kb_cause_id}>{a.cause}</li>)}</ul></div>}
+            <ul>{r.alternative_causes.map((a) => <li key={a.kb_cause_id}><Clip text={a.cause} max={80} /></li>)}</ul></div>}
         </div>
       )}
       <h4>Preventive maintenance</h4>
-      {(r.preventive_maintenance || []).length ? <ul>{r.preventive_maintenance.map((p, i) => <li key={i}>{p.task}{p.frequency ? ` (${p.frequency})` : ""}</li>)}</ul>
+      {(r.preventive_maintenance || []).length ? <>
+        <ul>{r.preventive_maintenance.map((p, i) => <li key={i}><Clip text={p.task} max={85} />{p.frequency && !/unknown/i.test(p.frequency) ? ` (${p.frequency})` : ""}</li>)}</ul>
+        {r.preventive_maintenance.some((p) => !p.frequency || /unknown/i.test(p.frequency)) && <p className="muted small">Frequencies are not set yet (maintenance engineer to set).</p>}</>
         : <p className="muted">Not in the knowledge base for this use case.</p>}
       <h4>Spare parts required</h4>
       {parts == null ? <p className="muted">Loading...</p>
