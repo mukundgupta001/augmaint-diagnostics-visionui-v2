@@ -17,9 +17,11 @@ export function configureApi({ baseUrl = "", user, getToken, role } = {}) {
 }
 
 async function authHeaders(extra = {}) {
+  // In the shell only the token is sent: the server takes user and role from it, and the shared API Gateway's CORS
+  // list need not allow custom headers. Locally (no token) the user id and test role go in headers.
+  if (_getToken) return { ...extra, Authorization: await _getToken() };   // Cognito id_token, sent raw (JWT authorizer)
   const headers = { "X-User-Id": _user, ...extra };
   if (_role) headers["X-User-Role"] = _role;
-  if (_getToken) headers.Authorization = await _getToken();   // Cognito id_token, sent raw like the Augmaint shell does (JWT authorizer)
   return headers;
 }
 
