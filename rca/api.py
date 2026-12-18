@@ -437,7 +437,7 @@ def custom_trend(equipment_id: str, req: CustomTrendReq, x_user_id: Optional[str
             job["status"], job["error"] = "failed", str(e)
         except Exception as e:
             job["status"], job["error"] = "failed", f"{type(e).__name__}: {str(e)[:300]}"
-    SV._POOL.submit(run)
+    SV.submit(run)
     return {"status": "queued", "job_id": job["id"], "model": "Claude Opus 5.5"}
 
 @router.get("/lifecycle/{equipment_id}")
@@ -529,7 +529,7 @@ def _start_deep(rid: str):
             A.update(rid, run_status="done", result={k: msg.get(k) for k in ("text", "model", "check", "seconds", "usage")})
         except Exception as e:
             A.update(rid, run_status="failed", result={"error": f"{type(e).__name__}: {str(e)[:300]}"})
-    SV._POOL.submit(run)
+    SV.submit(run)
     return A.get(rid)
 
 

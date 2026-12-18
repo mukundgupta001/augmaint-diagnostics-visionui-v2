@@ -312,6 +312,15 @@ def alarm_list(eps: list[dict], equipment_id: str) -> dict:
 # ── jobs (RCA = Opus 5.5 graph; reports) ────────────────────────────────────
 _POOL = ThreadPoolExecutor(max_workers=int(os.getenv("RCA_JOB_WORKERS", "2")))
 JOBS: dict = {}
+
+
+def submit(fn) -> None:
+    """Start a job. On AWS Lambda (RCA_SYNC_JOBS=1) the job runs before the response is sent: Lambda freezes the
+    container after the response, so a background thread would never finish. Each job records its own errors."""
+    if os.getenv("RCA_SYNC_JOBS") == "1":
+        fn()
+        return
+    _POOL.submit(fn)
 _GRAPH = {"g": None}
 _GLOCK = threading.Lock()
 
@@ -351,7 +360,7 @@ def submit_rca(inferenceid: int, user: str, force: bool = False) -> dict:
         except Exception as e:
             logger.exception("rca job failed")
             job["status"], job["error"] = "failed", f"{type(e).__name__}: {str(e)[:300]}"
-    _POOL.submit(run)
+    submit(run)
     return {"status": "queued", "job_id": job["id"]}
 
 
@@ -412,7 +421,7 @@ def submit_report(user: str, inferenceids: list, title: str, max_new: int = 10) 
         except Exception as e:
             logger.exception("report job failed")
             job["status"], job["error"] = "failed", f"{type(e).__name__}: {str(e)[:300]}"
-    _POOL.submit(run)
+    submit(run)
     return {"status": "queued", "job_id": job["id"]}
 
 

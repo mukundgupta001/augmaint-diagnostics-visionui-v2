@@ -142,12 +142,32 @@ def _parse_csv(text: str) -> list[dict]:
     return [{k: (v if v != "" else None) for k, v in r.items()} for r in rows]
 
 
+_SECRET: dict = {}
+
+
+def _db_secret() -> dict:
+    """Read-only DB login from AWS Secrets Manager (secret name in RDS_SECRET_NAME), read once per container.
+    Accepts the usual key names (host, port, username / user, password, dbname / database / db_name)."""
+    if not _SECRET:
+        import json
+
+        import boto3
+        raw = boto3.client("secretsmanager").get_secret_value(SecretId=os.environ["RDS_SECRET_NAME"])["SecretString"]
+        d = json.loads(raw)
+        _SECRET.update(host=d.get("host") or d.get("hostname"), port=d.get("port"), username=d.get("username") or d.get("user"),
+                       password=d.get("password"), dbname=d.get("dbname") or d.get("database") or d.get("db_name"))
+    return _SECRET
+
+
 class ReadOnlyDB:
     def __init__(self, settings: Settings | None = None):
         self.s = settings or Settings()
 
     def query(self, name: str, **params) -> list[dict]:
         sql = render(load_query(str(self.s.queries_dir), name), params)
+        if self.s.db_backend == "none":
+            # deployment without data (dev): no database, every query returns no rows, so the screen says "no alarms"
+            return []
         if self.s.db_backend == "psycopg2":
             return self._psycopg2(sql)
         if os.getenv("RCA_DB_DIRECT", "1") != "0":
@@ -221,9 +241,10 @@ class ReadOnlyDB:
         import psycopg2
         import psycopg2.extras
 
-        conn = psycopg2.connect(host=os.environ["RDS_HOST"], port=int(os.getenv("RDS_PORT", "5432")),
-                                dbname=os.environ["RDS_DB"], user=os.environ["RDS_USER"],
-                                password=os.environ["RDS_PASSWORD"], connect_timeout=15,
+        c = _db_secret() if os.getenv("RDS_SECRET_NAME") else {}
+        conn = psycopg2.connect(host=c.get("host") or os.environ["RDS_HOST"], port=int(c.get("port") or os.getenv("RDS_PORT", "5432")),
+                                dbname=c.get("dbname") or os.environ["RDS_DB"], user=c.get("username") or os.environ["RDS_USER"],
+                                password=c.get("password") or os.environ["RDS_PASSWORD"], connect_timeout=15,
                                 options="-c default_transaction_read_only=on -c statement_timeout=60000")
         try:
             conn.set_session(readonly=True, autocommit=True)
