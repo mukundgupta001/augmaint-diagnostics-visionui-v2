@@ -15,6 +15,7 @@ os.environ.setdefault("RCA_CACHE_DIR", "/tmp/rca")
 os.environ.setdefault("RCA_LEGACY_OUT", "/tmp/rca_output")
 os.environ.setdefault("RCA_SYNC_JOBS", "1")
 os.environ.setdefault("MPLCONFIGDIR", "/tmp/mpl")
+os.environ.setdefault("KB_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "kb"))
 
 from fastapi import FastAPI  # noqa: E402
 from mangum import Mangum  # noqa: E402

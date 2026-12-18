@@ -11,6 +11,8 @@ if (Test-Path $code) { Remove-Item $code -Recurse -Force }
 New-Item -ItemType Directory -Force $code | Out-Null
 Copy-Item (Join-Path $src "deploy\msil_lambda\lambda_function.py") $code
 Copy-Item (Join-Path $src "deploy\msil_lambda\requirements.txt") $code
+# top-level modules that rca/ imports (machine_rca_pipeline and report_generator need matplotlib, which is left out for size)
+foreach ($m in "masters_context.py", "kb_manager.py", "cross_alarm.py") { Copy-Item (Join-Path $src $m) $code }
 foreach ($d in "rca", "kb") {
     robocopy (Join-Path $src $d) (Join-Path $code $d) /E /XD __pycache__ runs_cache /XF *.pyc /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "copy of $d failed ($LASTEXITCODE)" }
