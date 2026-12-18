@@ -14,13 +14,17 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import logging
 import os
 import re
+import socket
 import subprocess
+import threading
 from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
+from typing import Optional
 
 from .config import Settings
 
@@ -33,6 +37,30 @@ _FORBIDDEN = re.compile(r"\b(insert|update|delete|drop|alter|create|grant|revoke
 
 class DBError(RuntimeError):
     pass
+
+
+class _NoDirect(Exception):
+    """No open tunnel to talk to directly: use the helper script (it opens one)."""
+
+
+_TLS = threading.local()
+_STATE = os.getenv("RDS_TUNNEL_STATE", r"D:\dev-tools\state\rds-tunnels.json")
+
+
+def _tunnel_entry(target: str) -> Optional[dict]:
+    """The open local tunnel of the target (port, database, user: no password) from the tunnel tool's state file."""
+    try:
+        data = json.loads(Path(_STATE).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None
+    for e in ([data] if isinstance(data, dict) else data or []):
+        if target.lower() in f"{e.get('name')} {e.get('database')}".lower():
+            try:
+                with socket.create_connection(("localhost", int(e["localPort"])), timeout=1):
+                    return {k: e.get(k) for k in ("localPort", "database", "user")}
+            except (OSError, KeyError, ValueError):
+                return None
+    return None
 
 
 def _literal(v) -> str:
@@ -88,6 +116,18 @@ def load_query(queries_dir: str, name: str) -> str:
     return p.read_text(encoding="utf-8")
 
 
+def _as_text(v):
+    """Same text the helper script's CSV gives: NULL and empty -> None, booleans t / f, everything else str()."""
+    if v is None or v == "":
+        return None
+    if isinstance(v, bool):
+        return "t" if v else "f"
+    if isinstance(v, datetime) and v.tzinfo is None:
+        frac = f"{v.microsecond:06d}".rstrip("0")                  # psql prints 09:55:25.5, not 09:55:25.500000
+        return v.strftime("%Y-%m-%d %H:%M:%S") + (f".{frac}" if frac else "")
+    return str(v)
+
+
 def _parse_csv(text: str) -> list[dict]:
     lines = text.splitlines()
     start = None
@@ -110,7 +150,54 @@ class ReadOnlyDB:
         sql = render(load_query(str(self.s.queries_dir), name), params)
         if self.s.db_backend == "psycopg2":
             return self._psycopg2(sql)
+        if os.getenv("RCA_DB_DIRECT", "1") != "0":
+            # One kept-open, read-only connection through the tunnel that is already open (about 0.2 s per query) instead of
+            # starting PowerShell + the helper script + psql for every query (10 to 70 s in the trial).
+            try:
+                return self._direct(sql)
+            except _NoDirect:
+                pass
+            except DBError:
+                raise
+            except Exception as e:
+                logger.warning("direct query failed, using the helper script: %s", str(e)[:150])
         return self._tunnel(sql)
+
+    def _direct(self, sql: str) -> list[dict]:
+        import psycopg2
+        import psycopg2.extras
+        ent = _tunnel_entry(self.s.rds_tunnel_target)
+        if not ent:
+            raise _NoDirect()
+        for attempt in (1, 2):
+            conn = getattr(_TLS, "conn", None)
+            if conn is None or conn.closed or getattr(_TLS, "ent", None) != ent:
+                if conn is not None and not conn.closed:
+                    conn.close()
+                # no password here: the connection library takes it from the environment of the tunnel tool
+                conn = psycopg2.connect(host="localhost", port=int(ent["localPort"]), dbname=ent["database"], user=ent["user"],
+                                        sslmode="require", connect_timeout=10, application_name="rca-readonly")
+                conn.autocommit = True
+                with conn.cursor() as cur:
+                    cur.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")     # same rule as the helper script
+                    cur.execute("SET statement_timeout = 60000")
+                _TLS.conn, _TLS.ent = conn, ent
+            try:
+                with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                    cur.execute(sql)
+                    rows = cur.fetchall()
+                return [{k: _as_text(v) for k, v in r.items()} for r in rows]
+            except (psycopg2.OperationalError, psycopg2.InterfaceError):
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                _TLS.conn = None
+                if attempt == 2:
+                    raise
+            except psycopg2.Error as e:
+                raise DBError(f"query failed: {str(e).strip()[:300]}")
+        return []
 
     def _tunnel(self, sql: str) -> list[dict]:
         cmd = ["pwsh", "-NoProfile", "-File", self.s.rds_tunnel_cmd, "query", self.s.rds_tunnel_target,

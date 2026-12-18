@@ -74,10 +74,16 @@ export default function RcaPanel({ card, episode, equipmentId, alarm, machine, w
 
 function Actions({ r, card, parts, full, onDiagnose }) {
   const lc = r.likely_cause || {};
+  const [allSteps, setAllSteps] = useState(false);
+  const steps = (r.what_to_do_now || []).slice(0, 8);
+  const FIRST = 5;                                              // crisp: five steps, the rest one click away
   return (
     <>
       <h4>Immediate actions</h4>
-      <ul className="steps-short">{(r.what_to_do_now || []).slice(0, 8).map((s) => <li key={s.step}><Clip text={s.action} max={85} tool={s.tool} /></li>)}</ul>
+      <ul className="steps-short">{(allSteps ? steps : steps.slice(0, FIRST)).map((s) => <li key={s.step}><Clip text={s.action} max={70} tool={s.tool} /></li>)}</ul>
+      {steps.length > FIRST && <a className="clip-more steps-toggle" role="button" tabIndex={0} aria-expanded={allSteps}
+        onClick={() => setAllSteps(!allSteps)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setAllSteps(!allSteps); } }}>
+        {allSteps ? "Show fewer steps" : `Show ${steps.length - FIRST} more steps`}</a>}
       {lc.cause && (
         <div className="likely">
           <div className="lbl">{lc.label || "Likely cause"}</div>

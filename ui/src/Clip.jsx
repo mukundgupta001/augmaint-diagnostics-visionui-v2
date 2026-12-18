@@ -9,7 +9,7 @@ export function shorten(text, max = 90) {
   let end = -1;
   const re = /[.:;]\s/g;
   for (let m = re.exec(t); m; m = re.exec(t)) { if (m.index >= 25) { end = m.index; break; } }
-  if (end > 0 && end <= max + 25) return t.slice(0, end);              // a whole sentence reads better than a cut one
+  if (end > 0 && end <= max + 15) return t.slice(0, end);              // a whole sentence reads better than a cut one
   let out = t.slice(0, Math.min(end > 0 ? end : t.length, max));
   out = out.slice(0, Math.max(out.lastIndexOf(" "), 20)).replace(/[,;:(\s]+$/, "");
   return out + "…";

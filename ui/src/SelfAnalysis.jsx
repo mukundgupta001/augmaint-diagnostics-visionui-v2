@@ -237,7 +237,7 @@ export default function SelfAnalysis({ shop, onContext }) {
                   <div key={m.equipment_id} className="lrow m" onClick={() => openMachine(m)}>
                     <i className="strip" style={{ background: SEV_COLOR[m.severity || "NOT DIAGNOSED"] }} title={m.severity || "Not diagnosed yet"} />
                     <b>{m.machine}</b><span>{m.line}</span><span className="n">{m.alarm_types}</span>
-                    <span className="n">{m.alarm_count}</span><span className="desc">{m.description}</span>
+                    <span className="n">{m.alarm_count}</span><span className="desc" title={m.description_full || m.description}>{m.description}</span>
                   </div>
                 ))}
                 {!machines.rows.length && <div className="muted pad">No alarms in this range.</div>}
@@ -254,7 +254,7 @@ export default function SelfAnalysis({ shop, onContext }) {
                 {alarms.rows.map((a) => (
                   <div key={a.alarm_type} className="lrow a" onClick={() => openAlarm(a)}>
                     <i className="strip" style={{ background: SEV_COLOR[a.severity || "NOT DIAGNOSED"] }} title={a.severity || "Not diagnosed yet"} />
-                    <b>{a.alarm_type}</b><span className="n">{a.alarm_count}</span><span>{a.status}</span><span className="desc">{a.description}</span>
+                    <b>{a.alarm_type}</b><span className="n">{a.alarm_count}</span><span>{a.status}</span><span className="desc" title={a.description_full || a.description}>{a.description}</span>
                   </div>
                 ))}
               </div>

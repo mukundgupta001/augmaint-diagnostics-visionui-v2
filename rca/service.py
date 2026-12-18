@@ -14,6 +14,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import threading
 import time
@@ -201,6 +202,40 @@ def machines_for(inferenceids: list) -> dict:
     return out
 
 
+_LEAD = re.compile(r"^(the|a|an)\s+", re.I)
+_PLACE = re.compile(r"\s(on|in|at|for)\s[A-Z]")
+
+
+def plain_phrase(text: str, n: int = 80) -> str:
+    """One crisp phrase from a cause / use-case text for the alarm and machine lists (the full text stays in the tooltip):
+    no leading article, no bracketed asides when long, cut at the first clause or place name, lower-case start (keeps ATC, CNC)."""
+    t = " ".join(str(text or "").split())
+    if not t:
+        return ""
+    if t.lower().startswith("rule does not fit the machine"):
+        return "likely false alarm, the rule does not fit this machine"
+    t = _LEAD.sub("", t)
+    for sep in (": ", "; "):
+        i = t.find(sep)
+        if i >= 20:
+            t = t[:i]
+    if len(t) > n:
+        t = re.sub(r"\s*\([^)]*\)", "", t)                         # drop bracketed asides
+    if len(t) > n:
+        m = _PLACE.search(t[20:])
+        if m:
+            t = t[: 20 + m.start()]
+    if len(t) > n:
+        t = t[:n].rsplit(" ", 1)[0].rstrip(",;:( ") + "…"
+    return t if (len(t) > 1 and t[1].isupper()) else t[:1].lower() + t[1:]
+
+
+def describe(alarmname: str, card: Optional[dict]) -> tuple[str, str]:
+    """(crisp phrase, full text) for an alarm type: the card's likely cause when it is diagnosed, else what the KB says it monitors."""
+    full = _short_cause(card) or usecase_description(alarmname)
+    return plain_phrase(full), full
+
+
 def _sev(card: Optional[dict]) -> Optional[str]:
     return ((card or {}).get("rca") or {}).get("severity") if card else None
 
@@ -227,7 +262,9 @@ def machine_list(eps: list[dict], top_n: int = 6) -> dict:
         w = SEV_ORDER.get(sv or "", 0)
         if w > m["_best"]:
             m["_best"], m["severity"] = w, sv
-            m["description"] = _short_cause(c) or usecase_description(e["alarmname"])
+            ph, full = describe(e["alarmname"], c)
+            m["description"] = f"{e['alarmname']}: {ph}" if ph else e["alarmname"]
+            m["description_full"] = full
     rows = []
     for m in by.values():
         m["alarm_types"] = len(m["alarm_types"])
@@ -263,7 +300,7 @@ def alarm_list(eps: list[dict], equipment_id: str) -> dict:
         w = SEV_ORDER.get(sv or "", 0)
         if w > a["_best"]:
             a["_best"], a["severity"] = w, sv
-            a["description"] = _short_cause(c) or usecase_description(e["alarmname"])
+            a["description"], a["description_full"] = describe(e["alarmname"], c)
     rows = sorted(by.values(), key=lambda a: (-SEV_ORDER.get(a["severity"] or "", 0), -a["alarm_count"]))
     for a in rows:
         a.pop("_best")

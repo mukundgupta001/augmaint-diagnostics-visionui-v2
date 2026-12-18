@@ -77,6 +77,67 @@ def _dirs(s3, bucket: str, prefix: str) -> list[str]:
             return out
 
 
+# ── file index: one listing per day folder, remembered ────────────────────────────────────────────────
+_LS_CACHE: dict = {}
+_LS_LOCK = threading.Lock()
+
+
+def ls_files(s3, s: Settings, bucket: str, prefix: str) -> list[dict]:
+    """Files of one day folder ({Key, Size, ETag}). A day that is over never changes, so its listing is kept for 24 h
+    (memory and disk); today and yesterday are re-listed after 2 minutes. Saves one S3 call per day of every window."""
+    ttl = 120 if _recent_day(prefix) else 86400
+    k = f"{bucket}/{prefix}"
+    with _LS_LOCK:
+        hit = _LS_CACHE.get(k)
+        if hit is None:
+            hit = _ls_disk(s).get(k)
+        if hit and time.time() - hit[0] < ttl:
+            _LS_CACHE[k] = hit
+            return hit[1]
+    got = [{"Key": o["Key"], "Size": o["Size"], "ETag": o["ETag"], "LastModified": o["LastModified"].isoformat()}      # ISO text sorts like a date
+           for o in s3.list_objects_v2(Bucket=bucket, Prefix=prefix).get("Contents", [])]
+    with _LS_LOCK:
+        _LS_CACHE[k] = (time.time(), got)
+        _ls_disk(s)[k] = (time.time(), got)
+        _ls_save(s)
+    return got
+
+
+_LS_DISK: dict = {}
+
+
+def _ls_disk(s: Settings) -> dict:
+    if not _LS_DISK:
+        fp = _cache_dir(s) / "_listing.json"
+        try:
+            _LS_DISK.update({k: tuple(v) for k, v in json.loads(fp.read_text(encoding="utf-8")).items()})
+        except (OSError, ValueError):
+            pass
+    return _LS_DISK
+
+
+def _ls_save(s: Settings) -> None:
+    d = _LS_DISK
+    if len(d) > 40000:                                    # keep the file small
+        for k in sorted(d, key=lambda x: d[x][0])[:10000]:
+            d.pop(k, None)
+    try:
+        (_cache_dir(s) / "_listing.json").write_text(json.dumps(d), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _recent_day(prefix: str) -> bool:
+    m = re.search(r"/(\d{4})/(\d{1,2})/(\d{1,2})/$", prefix)
+    if not m:
+        return True
+    try:
+        day = datetime(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    except ValueError:
+        return True
+    return day >= datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=2)
+
+
 def _cache_dir(s: Settings):
     d = s.cache_dir / "params"
     d.mkdir(parents=True, exist_ok=True)
@@ -167,7 +228,7 @@ def available_columns(s3, equipment: dict, s: Settings) -> list[str]:
         newest = None
         for back in range(0, 4):                     # newest file of the last few days, else of the whole folder
             d = now - timedelta(days=back)
-            got = [o for o in s3.list_objects_v2(Bucket=src["bucket"], Prefix=f"{src['prefix']}{d.year}/{d.month}/{d.day}/").get("Contents", [])
+            got = [o for o in ls_files(s3, s, src["bucket"], f"{src['prefix']}{d.year}/{d.month}/{d.day}/")
                    if o["Key"].endswith(".csv")]
             if got:
                 newest = max(got, key=lambda o: o["LastModified"])
@@ -178,6 +239,8 @@ def available_columns(s3, equipment: dict, s: Settings) -> list[str]:
         if newest is not None:
             cols += _file_meta(s3, s, src["bucket"], newest["Key"], newest["ETag"].strip('"'), newest["Size"])["header"]
     out = list(dict.fromkeys(c.strip() for c in cols if c and c.strip() and c.strip().lower() not in skip))
+    if not out:                                           # nothing found: do not remember it, try again next time
+        return out
     _COL_CACHE[eid] = (time.time(), out)
     disk[eid] = {"ts": time.time(), "cols": out}
     try:
@@ -536,7 +599,7 @@ def trend(equipment: dict, params: list[str], from_utc: str, to_utc: str, settin
             if src["layout"] == "wide":
                 keys = []
                 for pre in _day_prefixes(src["prefix"], t0, t1):
-                    keys += [(o["Key"], o["ETag"].strip('"'), o["Size"]) for o in s3.list_objects_v2(Bucket=src["bucket"], Prefix=pre).get("Contents", [])
+                    keys += [(o["Key"], o["ETag"].strip('"'), o["Size"]) for o in ls_files(s3, s, src["bucket"], pre)
                              if o["Key"].endswith(".csv")]
                 # keep only files whose own time span overlaps the window and that hold a requested parameter
                 hits = []
@@ -575,7 +638,7 @@ def trend(equipment: dict, params: list[str], from_utc: str, to_utc: str, settin
                     if not tag:
                         continue
                     for pre in _day_prefixes(f"{src['prefix']}{tag}/", t0, t1):
-                        for o in s3.list_objects_v2(Bucket=src["bucket"], Prefix=pre).get("Contents", []):
+                        for o in ls_files(s3, s, src["bucket"], pre):
                             if not o["Key"].endswith(".csv"):
                                 continue
                             df = _read_tag(s3, s, src["bucket"], o["Key"], o["ETag"].strip('"'), p)
