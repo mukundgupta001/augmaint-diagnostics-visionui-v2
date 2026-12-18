@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import SelfAnalysis from "./SelfAnalysis.jsx";
 import Chat from "./Chat.jsx";
 import Approvals from "./Approvals.jsx";
-import { getMe } from "./api.js";
+import { api, getMe } from "./api.js";
 
 // Shops of the local trial (platform DB: iot-msil-shop / plant / location, checked 2026-12-16). Embedded in the
 // Augmaint shell, the shell's own Site / Location / Plant / Shop selection is used instead.
@@ -22,8 +22,20 @@ export default function App({ embedded = false, shell = {} }) {
   });
   useEffect(() => { if (!embedded) localStorage.setItem("aug_shop", String(shop.id)); }, [shop.id]);
   const locations = [...new Set(TRIAL_SHOPS.map((s) => s.location))];
-  const choose = (s) => { if (s && s.id !== shop.id) { setShop(s); setCtx({ shop_id: s.id }); window.__augChatSid = null; } };
-  const [ctx, setCtx] = useState({ shop_id: shop.id });   // screen context shared with the chat
+  const choose = (s) => { if (s && s.id !== shop.id) { setShop(s); setCtx({ shop_id: s.id, shop_name: s.name }); window.__augChatSid = null; } };
+  const [ctx, setCtx] = useState({ shop_id: shop.id, shop_name: shop.name });   // screen context shared with the chat
+  // Embedded: the shell's shop id can differ from the masters (dev / UAT have their own ids), so match the shop by NAME.
+  useEffect(() => {
+    if (!embedded || !shop.name) return;
+    const norm = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    api.filters().then((f) => {
+      const hit = (f.shops || []).find((s) => norm(s.shop_name) === norm(shop.name));
+      if (hit && String(hit.shop_id) !== String(shop.id)) {
+        setShop((s) => ({ ...s, id: hit.shop_id, plant: s.plant || hit.plant }));
+        setCtx({ shop_id: hit.shop_id, shop_name: hit.shop_name });
+      }
+    }).catch(() => {});
+  }, [embedded, shop.name]);
   const [inbox, setInbox] = useState(false);
   const [me, setMe] = useState(null);
   useEffect(() => { getMe().then(setMe); }, []);
@@ -70,7 +82,7 @@ export default function App({ embedded = false, shell = {} }) {
           </nav>
         </>
       )}
-      <SelfAnalysis key={shop.id} shop={shop} onContext={(c) => setCtx({ shop_id: shop.id, ...c })} />
+      <SelfAnalysis key={shop.id} shop={shop} onContext={(c) => setCtx({ shop_id: shop.id, shop_name: shop.name, ...c })} />
       <Chat context={ctx} />
       {inbox && <Approvals onClose={() => setInbox(false)} />}
     </div>

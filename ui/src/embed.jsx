@@ -31,6 +31,6 @@ export function mount(el, params = {}) {
 export function mountChat(el, params = {}) {
   cfg(params);
   const root = createRoot(shadowRoot(el));
-  root.render(<div className="aug aug-chat-only"><Chat context={{ shop_id: params.shopId }} /></div>);
+  root.render(<div className="aug aug-chat-only"><Chat context={{ shop_id: params.shopId, shop_name: params.shopName || "" }} /></div>);
   return () => root.unmount();
 }

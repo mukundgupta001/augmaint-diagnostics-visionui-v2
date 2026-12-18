@@ -2,6 +2,7 @@
 import base64
 import importlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -35,7 +36,10 @@ def lf(monkeypatch, tmp_path):
     monkeypatch.delenv("RCA_LOCAL_ROLE", raising=False)
     monkeypatch.syspath_prepend(str(ROOT / "deploy" / "msil_lambda"))
     sys.modules.pop("lambda_function", None)
-    return importlib.import_module("lambda_function")
+    saved = dict(os.environ)                      # the entry point sets Lambda defaults (cache dir, KB dir, sync jobs)
+    yield importlib.import_module("lambda_function")
+    os.environ.clear()
+    os.environ.update(saved)
 
 
 def _call(lf, ev):

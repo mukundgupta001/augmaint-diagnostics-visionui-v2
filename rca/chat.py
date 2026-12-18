@@ -15,6 +15,7 @@ import json
 import logging
 import re
 import time
+from datetime import timedelta
 from functools import lru_cache
 from typing import Optional, TypedDict
 
@@ -125,8 +126,47 @@ def _resolve_machine(name: Optional[str]) -> Optional[dict]:
     return e or None
 
 
+def _norm_name(s) -> str:
+    return re.sub(r"[^A-Z0-9]", "", str(s or "").upper())
+
+
+def _shops() -> list[dict]:
+    try:
+        return SV.filters(None).get("shops") or []
+    except Exception:
+        return []
+
+
 def _ctx_shop(ctx: dict, args: dict) -> int:
-    return int(args.get("shop_id") or ctx.get("shop_id") or 7)
+    """Shop id in the masters. Inside the Augmaint shell the shell's shop id can differ from ours (dev / UAT have their
+    own ids), so a shop NAME from the screen wins when it matches a shop in the masters."""
+    if args.get("shop_id"):
+        return int(args["shop_id"])
+    name = _norm_name(ctx.get("shop_name"))
+    if name:
+        hit = next((s for s in _shops() if _norm_name(s.get("shop_name")) == name), None)
+        if hit:
+            return int(hit["shop_id"])
+    return int(ctx.get("shop_id") or 7)
+
+
+def _shop_label(ctx: dict, args: dict) -> str:
+    sid = _ctx_shop(ctx, args)
+    hit = next((s for s in _shops() if str(s.get("shop_id")) == str(sid)), None)
+    return (hit or {}).get("shop_name") or ctx.get("shop_name") or "your shop"
+
+
+_IST = timedelta(hours=5, minutes=30)
+
+
+def _ist(dt) -> str:
+    """'18 Dec, 9:54 pm' in plant time (IST)."""
+    t = dt + _IST
+    return f"{t.day} {t:%b}, {t:%I:%M %p}".replace(" 0", " ").replace("AM", "am").replace("PM", "pm")
+
+
+def _span_words(days: int) -> str:
+    return "the last 24 hours" if days == 1 else f"the last {days} days"
 
 
 def t_list_alarms(args: dict, ctx: dict, user: str) -> dict:
@@ -150,7 +190,11 @@ def t_list_alarms(args: dict, ctx: dict, user: str) -> dict:
         sample.append({"inferenceid": e.get("inferenceid"), "machine": e.get("equipment_name"), "alarm": e["alarmname"],
                        "start_utc": e.get("anomalystarttimestamp"), "status": e.get("status"),
                        "severity": ((c or {}).get("rca") or {}).get("severity") or "not diagnosed yet"})
-    return {"source": f"alarm list, shop {_ctx_shop(ctx, args)}, last {days} day(s) (UTC {f} to {t})",
+    shop = _shop_label(ctx, args)
+    span = _span_words(days)
+    return {"source": f"Alarms in {shop}, {span}",
+            "shop": shop, "period": span, "hours": days * 24, "days": days,
+            "from_ist": _ist(now - timedelta(days=days)), "to_ist": _ist(now), "time_zone": "IST (plant time)",
             "alarms_total": len(eps), "open": open_n, "by_type": by_type,
             "by_machine_top10": dict(sorted(by_machine.items(), key=lambda kv: -kv[1])[:10]), "latest": sample}
 
@@ -159,11 +203,11 @@ def t_get_rca_card(args: dict, ctx: dict, user: str) -> dict:
     iid = args.get("inferenceid") or ctx.get("inferenceid")
     c = SV.card_for(iid)
     if not c:
-        return {"source": "rca card", "found": False,
+        return {"source": "RCA card", "found": False,
                 "note": "No RCA card yet for this alarm. Offer to run the diagnosis with start_rca."}
     r, a = c["rca"], c["alarm"]
     ans = (c.get("ai") or {}).get("answer") or {}
-    return {"source": f"rca card {c['case_id']}", "found": True, "badge": c["badge"], "kb_status": r.get("kb_status"),
+    return {"source": f"RCA card for {a.get('equipment_name') or 'this alarm'}", "found": True, "badge": c["badge"], "kb_status": r.get("kb_status"),
             "machine": a.get("equipment_name"), "alarm": a.get("alarmname"), "start_utc": a.get("anomalystarttimestamp"),
             "end_utc": a.get("anomalyendtimestamp"), "value": a.get("anomalyvalue"),
             "severity": r.get("severity"), "priority": r.get("priority_score"), "urgency_reasons": r.get("urgency_reasons"),
@@ -182,9 +226,9 @@ def t_machine_info(args: dict, ctx: dict, user: str) -> dict:
     import masters_context as mc
     eq = _resolve_machine(args.get("machine") or ctx.get("machine"))
     if not eq:
-        return {"source": "equipment master", "found": False}
+        return {"source": "Machine master", "found": False}
     m = mc.for_alarm(eq["equipment_id"], args.get("usecase_code") or "", args.get("subsystems") or [])
-    return {"source": f"equipment / parameter / threshold / life-cycle masters for {eq.get('equipment_name')}",
+    return {"source": f"Machine masters for {eq.get('equipment_name')}",
             "found": True, "machine": {k: eq.get(k) for k in ("equipment_id", "equipment_name", "equipment_description",
                                                                "line_name", "shop_name", "machine_make", "machine_model",
                                                                "controller_make", "controller_model")},
@@ -196,11 +240,11 @@ def t_alarm_history(args: dict, ctx: dict, user: str) -> dict:
     from .db import ReadOnlyDB
     eq = _resolve_machine(args.get("machine") or ctx.get("machine"))
     if not eq:
-        return {"source": "alarm history", "found": False}
+        return {"source": "Alarm history", "found": False}
     rows = ReadOnlyDB(SV.settings()).query(
         "alarm_history", equipment_id=eq["equipment_id"], alarmname=args.get("alarm_type") or ctx.get("alarmname") or "",
         anomalytag=None, before_ts=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), days=int(args.get("days") or 90))
-    return {"source": f"alarm history {eq.get('equipment_name')} / {args.get('alarm_type') or ctx.get('alarmname')}", "rows": rows}
+    return {"source": f"Alarm history of {eq.get('equipment_name')}", "rows": rows}
 
 
 def t_kb_lookup(args: dict, ctx: dict, user: str) -> dict:
@@ -212,7 +256,7 @@ def t_kb_lookup(args: dict, ctx: dict, user: str) -> dict:
         hits = [k for k, u in m.usecases().items() if q.lower() in (u.get("display_name", "") + " " + k).lower()]
         code = hits[0] if hits else None
     if not code:
-        return {"source": "knowledge base", "found": False, "known_codes": {k: u.get("display_name") for k, u in m.usecases().items()}}
+        return {"source": "Knowledge base", "found": False, "known_codes": {k: u.get("display_name") for k, u in m.usecases().items()}}
     meta = m.usecase_meta(code)
     d = {}
     for f in ("model_doc.yaml", "model_doc.generated.yaml"):
@@ -223,7 +267,7 @@ def t_kb_lookup(args: dict, ctx: dict, user: str) -> dict:
     topic = args.get("topic") or "summary"
     pick = {"summary": ["what_this_monitors", "how_it_works", "alarm_trigger"], "alarm_rule": ["alarm_trigger"],
             "chart": ["how_to_read_the_chart"], "how_it_works": ["what_this_monitors", "how_it_works"]}.get(topic, ["what_this_monitors"])
-    return {"source": f"knowledge base {code}", "found": True, "code": code, "name": meta.get("display_name"),
+    return {"source": f"Knowledge base: {meta.get('display_name') or code}", "found": True, "code": code, "name": meta.get("display_name"),
             "alarm_names": meta.get("alarm_names"), "kb_status": meta.get("kb_status"),
             **{k: str(d.get(k) or "")[:1500] for k in pick}}
 
@@ -292,10 +336,14 @@ def tool_config(level: str) -> dict:
 # ─────────────────────────────────────────────────────────────────────────────
 # 3. Answer + check
 # ─────────────────────────────────────────────────────────────────────────────
-SYSTEM = """You are the AugMaint Diagnostics Assistant for maintenance teams in a car plant. Use short, plain English.
+SYSTEM = """You are the AugMaint Diagnostics Assistant for maintenance teams in a car plant.
+Talk like an experienced maintenance colleague: friendly, direct, plain words, short sentences. Start with the answer itself,
+then add what helps next (for example "Want me to look at the last 7 days?"). No headings for short answers.
 Rules:
 1. Facts come ONLY from tool results or the screen context below. Call a tool when you need data. Never invent numbers, dates, parts, actions or history.
-2. Name your sources at the end of the answer as chips, e.g. [RCA card inf-54670] [alarm list] [knowledge base SPIM] [machine masters].
+2. Do not write source tags, brackets or tool names in your answer: the screen already shows the sources under it.
+   Name shops, lines and machines by their names (for example "MC-GP5"), never by an id number. Give times in plant time (IST)
+   as the tools give them (for example "since 17 Dec, 9:54 pm"); do not mention UTC.
 3. A likely cause from the RCA card is shown as "Likely cause (unverified, confirm on the machine)". Do not add filler such as "not enough information"; say what is most likely and which check confirms it.
 4. For "5 Why + 1 How": each Why goes one level deeper (alarm rule -> signal change -> part behaviour -> why not caught earlier -> systemic cause), then How = checks in order, fix if confirmed, prevention. Mark each step "confirmed by evidence" or "likely (unverified)".
 5. You cannot change machines, thresholds or masters. Threshold changes and deep analysis go through approval in the screen.
