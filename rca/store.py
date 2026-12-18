@@ -40,12 +40,21 @@ class CardStore:
 
     def get(self, case_id: str) -> Optional[dict]:
         p = self.path(case_id)
-        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+        if p.exists():
+            return json.loads(p.read_text(encoding="utf-8"))
+        from . import shared_state as state
+        c = state.get_json(f"cards/{p.name}")          # made by another Lambda container
+        if c:
+            self.dir.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps(c, ensure_ascii=False, default=str), encoding="utf-8")
+        return c
 
     def put(self, card: dict) -> Path:
         self.dir.mkdir(parents=True, exist_ok=True)
         p = self.path(card["case_id"])
         p.write_text(json.dumps(card, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+        from . import shared_state as state
+        state.put_json(f"cards/{p.name}", card)
         return p
 
     def export_legacy(self, card: dict, out_dir: Optional[Path] = None) -> Path:

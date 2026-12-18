@@ -14,6 +14,10 @@ import re
 os.environ.setdefault("RCA_CACHE_DIR", "/tmp/rca")
 os.environ.setdefault("RCA_LEGACY_OUT", "/tmp/rca_output")
 os.environ.setdefault("RCA_SYNC_JOBS", "1")
+# RCA diagnoses (30 to 60 s) run in a second, asynchronous invocation of this function; cards and jobs are shared on S3
+# (RCA_STATE_URI). Without RCA_STATE_URI they run inside the request, which API Gateway cuts at 30 s.
+if os.getenv("RCA_STATE_URI"):
+    os.environ.setdefault("RCA_ASYNC_INVOKE", "1")
 os.environ.setdefault("MPLCONFIGDIR", "/tmp/mpl")
 os.environ.setdefault("KB_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "kb"))
 
@@ -59,4 +63,10 @@ _handler = Mangum(_Shell(app), lifespan="off")
 
 
 def lambda_handler(event, context):
+    if isinstance(event, dict) and "rca_worker" in event:          # started by rca.service._invoke_worker
+        from rca import service as SV
+        w = event["rca_worker"]
+        if w.get("kind") == "rca":
+            SV.run_rca_job(w["job"])
+        return {"ok": True}
     return _handler(event, context)

@@ -347,21 +347,45 @@ def submit_rca(inferenceid: int, user: str, force: bool = False) -> dict:
         if c:
             return {"status": "done", "card": c, "cached": True}
     job = _new_job("rca", user, {"inferenceid": int(inferenceid)})
-
-    def run():
-        job["status"] = "running"
-        try:
-            from . import usage as US
-            US.bind(user=user, ref=f"rca:{int(inferenceid)}", feature="rca")
-            from .graph import diagnose
-            out = diagnose(_graph(), {"inferenceid": int(inferenceid)})
-            job["result"] = {"case_id": out["card"]["case_id"]}
-            job["status"] = "done"
-        except Exception as e:
-            logger.exception("rca job failed")
-            job["status"], job["error"] = "failed", f"{type(e).__name__}: {str(e)[:300]}"
-    submit(run)
+    if _invoke_worker({"kind": "rca", "job": job}):       # AWS Lambda: a second invocation runs it (no 30 s limit)
+        return {"status": "queued", "job_id": job["id"]}
+    submit(lambda: run_rca_job(job))
     return {"status": "queued", "job_id": job["id"]}
+
+
+def run_rca_job(job: dict) -> None:
+    from . import shared_state as state
+    iid, user = int(job["meta"]["inferenceid"]), job["user"]
+    JOBS[job["id"]] = job
+    job["status"] = "running"
+    state.put_json(f"jobs/{job['id']}.json", job)
+    try:
+        from . import usage as US
+        US.bind(user=user, ref=f"rca:{iid}", feature="rca")
+        from .graph import diagnose
+        out = diagnose(_graph(), {"inferenceid": iid})
+        job["result"] = {"case_id": out["card"]["case_id"]}
+        job["status"] = "done"
+    except Exception as e:
+        logger.exception("rca job failed")
+        job["status"], job["error"] = "failed", f"{type(e).__name__}: {str(e)[:300]}"
+    state.put_json(f"jobs/{job['id']}.json", job)
+
+
+def _invoke_worker(payload: dict) -> bool:
+    """On AWS Lambda (RCA_ASYNC_INVOKE=1): save the job and start this function again, asynchronously, to run it.
+    The API answers at once; the browser polls /jobs/{id}, which reads the job from the shared state."""
+    if os.getenv("RCA_ASYNC_INVOKE") != "1" or not os.getenv("AWS_LAMBDA_FUNCTION_NAME"):
+        return False
+    import json
+
+    import boto3
+
+    from . import shared_state as state
+    state.put_json(f"jobs/{payload['job']['id']}.json", payload["job"])
+    boto3.client("lambda").invoke(FunctionName=os.environ["AWS_LAMBDA_FUNCTION_NAME"], InvocationType="Event",
+                                  Payload=json.dumps({"rca_worker": payload}, default=str).encode())
+    return True
 
 
 def _budgets() -> dict:
@@ -426,7 +450,10 @@ def submit_report(user: str, inferenceids: list, title: str, max_new: int = 10) 
 
 
 def job_status(jid: str, user: str) -> dict:
+    from . import shared_state as state
     j = JOBS.get(jid)
+    if state.enabled() and (not j or j.get("status") in ("queued", "running")):
+        j = state.get_json(f"jobs/{''.join(c for c in jid if c.isalnum())}.json") or j   # may run in another container
     if not j or j["user"] != user:
         raise KeyError("job not found")
     out = {k: j[k] for k in ("id", "kind", "status", "progress", "error", "result")}
@@ -441,6 +468,10 @@ def chart_path(case_id: str) -> Optional[Path]:
         return None
     uri = (c.get("chart") or {}).get("uri") or ""
     p = _settings.cache_dir / "charts" / (hashlib.sha256(uri.encode()).hexdigest()[:32] + ".png")
+    if not p.exists() and uri:
+        # the diagnosis may have run in another container (AWS Lambda): read the chart again from S3 (same link)
+        from .charts import ChartFetcher
+        ChartFetcher(_settings).fetch(uri)
     return p if p.exists() else None
 
 

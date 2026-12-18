@@ -333,3 +333,7 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .clip-tool { color: #64748b; font-size: 11.5px; }
 .steps-short li, .rca-box ul li { margin-bottom: 2px; }
 .steps-toggle { display: inline-block; margin: 2px 0 6px 18px; }
+
+/* embedded chat bot: the host div must not take any page height */
+.aug.aug-chat-only { min-height: 0; }
+
