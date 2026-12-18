@@ -142,6 +142,53 @@ def _parse_csv(text: str) -> list[dict]:
     return [{k: (v if v != "" else None) for k, v in r.items()} for r in rows]
 
 
+def snapshot_key(name: str, p: dict) -> str:
+    """Lookup key for a recorded query result: the query plus the machine / alarm it is about (times are left out, so
+    the same rows answer whenever the screen asks)."""
+    parts = [name] + [str(p.get(k)) for k in ("inferenceid", "equipment_id", "alarmname") if p.get(k) not in (None, "")]
+    return "|".join(parts)
+
+
+_SNAP: dict = {}
+
+
+def _snapshot() -> dict:
+    """Test data (dev only): RCA_SNAPSHOT_URI = s3://bucket/key or a local path to the db.json of tools/make_dev_snapshot.py."""
+    if not _SNAP:
+        import json
+        uri = os.environ["RCA_SNAPSHOT_URI"]
+        if uri.startswith("s3://"):
+            import boto3
+            b, k = uri[5:].split("/", 1)
+            raw = boto3.client("s3").get_object(Bucket=b, Key=k)["Body"].read()
+        else:
+            raw = open(uri, "rb").read()
+        _SNAP.update(json.loads(raw))
+    return _SNAP
+
+
+def _snapshot_query(name: str, p: dict) -> list[dict]:
+    s = _snapshot()
+    if name != "selfanalysis_episodes":
+        return [dict(r) for r in (s.get("replay") or {}).get(snapshot_key(name, p), [])]
+    f, t = str(p.get("from_ts") or "")[:19], str(p.get("to_ts") or "9999")[:19]
+    any_shop = os.getenv("RCA_SNAPSHOT_ANY_SHOP", "") == "1"   # one test machine: show it whichever shop is selected
+    out = []
+    for e in s.get("episodes") or []:
+        if not any_shop and str(e.get("shop_id")) != str(p.get("shop_id")):
+            continue
+        if p.get("line") and e.get("line_name") != p.get("line"):
+            continue
+        if p.get("equipment_id") and e.get("equipment_id") != p.get("equipment_id"):
+            continue
+        if not p.get("include_closed") and e.get("status") != "OPEN":
+            continue
+        st, last = str(e.get("anomalystarttimestamp") or "")[:19], str(e.get("last_detection") or "")[:19]
+        if (f <= st < t) or (f <= last < t) or (st < f and last >= t):
+            out.append(dict(e))
+    return out
+
+
 _SECRET: dict = {}
 
 
@@ -168,6 +215,8 @@ class ReadOnlyDB:
         if self.s.db_backend == "none":
             # deployment without data (dev): no database, every query returns no rows, so the screen says "no alarms"
             return []
+        if self.s.db_backend == "snapshot":
+            return _snapshot_query(name, params)
         if self.s.db_backend == "psycopg2":
             return self._psycopg2(sql)
         if os.getenv("RCA_DB_DIRECT", "1") != "0":
