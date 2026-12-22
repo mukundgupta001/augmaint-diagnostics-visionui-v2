@@ -274,7 +274,7 @@ export default function SelfAnalysis({ shop, onContext }) {
               </div>
               <div className="episodes">
                 Alarm: <select value={episode?.inferenceid} onChange={(e) => openAlarm(alarm, alarm.episodes.find((x) => String(x.inferenceid) === e.target.value))}>
-                  {alarm.episodes.map((e) => <option key={e.inferenceid} value={e.inferenceid}>{e.start} · {e.tag || "-"} · {e.status}{e.diagnosed ? " · diagnosed" : ""}</option>)}
+                  {alarm.episodes.map((e) => <option key={e.inferenceid} value={e.inferenceid}>{e.start} · {e.signal || e.tag || "-"} · {e.status}{e.diagnosed ? " · diagnosed" : ""}</option>)}
                 </select>
               </div>
               <Trend equipmentId={machine.equipment_id} caseId={card?.case_id} episode={episode} compact={wide} onThreshold={() => setShowTh(true)} />

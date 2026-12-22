@@ -201,7 +201,8 @@ def t_list_alarms(args: dict, ctx: dict, user: str) -> dict:
 
 def t_get_rca_card(args: dict, ctx: dict, user: str) -> dict:
     iid = args.get("inferenceid") or ctx.get("inferenceid")
-    c = SV.card_for(iid)
+    from .naming import present_card
+    c = present_card(SV.card_for(iid))
     if not c:
         return {"source": "RCA card", "found": False,
                 "note": "No RCA card yet for this alarm. Offer to run the diagnosis with start_rca."}

@@ -28,6 +28,7 @@ import yaml
 
 from .config import ROOT, Settings
 from .db import ReadOnlyDB
+from .naming import present_card, tag_display
 from .store import CardStore  # noqa: F401  (also used by api.py as SV.CardStore)
 
 logger = logging.getLogger("rca.service")
@@ -262,7 +263,7 @@ def machine_list(eps: list[dict], top_n: int = 6) -> dict:
         w = SEV_ORDER.get(sv or "", 0)
         if w > m["_best"]:
             m["_best"], m["severity"] = w, sv
-            ph, full = describe(e["alarmname"], c)
+            ph, full = describe(e["alarmname"], present_card(c))
             m["description"] = f"{e['alarmname']}: {ph}" if ph else e["alarmname"]
             m["description_full"] = full
     rows = []
@@ -296,11 +297,12 @@ def alarm_list(eps: list[dict], equipment_id: str) -> dict:
         sv = _sev(c)
         a["episodes"].append({"inferenceid": e.get("inferenceid"), "start": e.get("anomalystarttimestamp"),
                               "end": e.get("anomalyendtimestamp"), "tag": e.get("anomalytag"), "status": e.get("status"),
+                              "signal": tag_display(e["equipment_id"], e.get("anomalytag") or ""),
                               "severity": sv, "diagnosed": bool(c)})
         w = SEV_ORDER.get(sv or "", 0)
         if w > a["_best"]:
             a["_best"], a["severity"] = w, sv
-            a["description"], a["description_full"] = describe(e["alarmname"], c)
+            a["description"], a["description_full"] = describe(e["alarmname"], present_card(c))
     rows = sorted(by.values(), key=lambda a: (-SEV_ORDER.get(a["severity"] or "", 0), -a["alarm_count"]))
     for a in rows:
         a.pop("_best")
@@ -345,7 +347,7 @@ def submit_rca(inferenceid: int, user: str, force: bool = False) -> dict:
     if not force:
         c = card_for(inferenceid)
         if c:
-            return {"status": "done", "card": c, "cached": True}
+            return {"status": "done", "card": present_card(c), "cached": True}
     job = _new_job("rca", user, {"inferenceid": int(inferenceid)})
     if _invoke_worker({"kind": "rca", "job": job}):       # AWS Lambda: a second invocation runs it (no 30 s limit)
         return {"status": "queued", "job_id": job["id"]}
@@ -458,7 +460,7 @@ def job_status(jid: str, user: str) -> dict:
         raise KeyError("job not found")
     out = {k: j[k] for k in ("id", "kind", "status", "progress", "error", "result")}
     if j["kind"] == "rca" and j["status"] == "done":
-        out["card"] = CardStore(_settings).get(j["result"]["case_id"])
+        out["card"] = present_card(CardStore(_settings).get(j["result"]["case_id"]))
     return out
 
 
