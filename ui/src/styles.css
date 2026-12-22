@@ -381,3 +381,7 @@ ol.plan .meta { margin-top: 2px; color: #64748b; font-size: 11.5px; }
 .sa.w-s .tiles { gap: 6px; } .sa.w-s .tile .big { font-size: 20px; }
 .sa.w-s .psel { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .sa.w-s .fld.range { flex-wrap: wrap; }
+
+/* Embedded in Augmaint (MUI app bar z-index 1100): the chat panel and its close button must be above the page header */
+.chat { z-index: 1250; } .chat-fab { z-index: 1240; } .modal-bg { z-index: 1300; }
+

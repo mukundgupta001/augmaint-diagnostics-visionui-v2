@@ -311,9 +311,14 @@ class ReadOnlyDB:
         c = _db_secret() if (os.getenv("RDS_SECRET_NAME") or os.getenv("AUGMAINT_DB_SECRET_MAP_READONLY")) else {}
         conn = psycopg2.connect(host=c.get("host") or os.environ["RDS_HOST"], port=int(c.get("port") or os.getenv("RDS_PORT", "5432")),
                                 dbname=c.get("dbname") or os.environ["RDS_DB"], user=c.get("username") or os.environ["RDS_USER"],
-                                password=c.get("password") or os.environ["RDS_PASSWORD"], connect_timeout=15,
-                                options="-c default_transaction_read_only=on -c statement_timeout=60000")
+                                password=c.get("password") or os.environ["RDS_PASSWORD"], connect_timeout=15)
+        # No startup "options": RDS Proxy (the UAT / prod path) refuses them ("doesn't support command-line options").
+        # The same two settings are made right after connecting instead.
         try:
+            conn.autocommit = True
+            with conn.cursor() as cur:
+                cur.execute("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY")
+                cur.execute("SET statement_timeout = 60000")
             conn.set_session(readonly=True, autocommit=True)
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute(sql)
