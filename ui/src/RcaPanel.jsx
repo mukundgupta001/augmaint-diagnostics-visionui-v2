@@ -3,7 +3,7 @@ import { api, openChat, getMe, currentChat } from "./api.js";
 import BotIcon from "./BotIcon.jsx";
 import AuthImg from "./AuthImg.jsx";
 import Feedback from "./Feedback.jsx";
-import Clip from "./Clip.jsx";
+import { istText, minutesText, sentence, splitCause, stepDetail, stepTitle } from "./cardText.js";
 
 // Figma step 4 (normal: Anomaly Graph card + Immediate actions card) and step 5/6 (⇤ expands the panel). Expanded, the
 // anomaly graph sits full width ABOVE the RCA text (user feedback 2026-12-16: side by side left too much free space and
@@ -72,40 +72,83 @@ export default function RcaPanel({ card, episode, equipmentId, alarm, machine, w
   );
 }
 
+const FIRST = 4;                                                 // the short list: the first checks, in order
+
 function Actions({ r, card, parts, full, onDiagnose }) {
   const lc = r.likely_cause || {};
-  const [allSteps, setAllSteps] = useState(false);
-  const steps = (r.what_to_do_now || []).slice(0, 8);
-  const FIRST = 5;                                              // crisp: five steps, the rest one click away
+  const [open, setOpen] = useState(false);
+  const steps = r.what_to_do_now || [];
+  const shown = open ? steps : steps.slice(0, FIRST);
+  const total = steps.reduce((a, s) => a + (Number(s.time_minutes) || 0), 0);
+  const cause = splitCause(lc.cause);
+  const pm = r.preventive_maintenance || [];
+  const noFreq = pm.some((p) => !p.frequency || /unknown/i.test(p.frequency));
+  const draft = /draft/i.test(r.kb_source || "") || r.kb_status === "draft";
+  const toggle = (e) => { if (!e.key || e.key === "Enter" || e.key === " ") { e.preventDefault?.(); setOpen(!open); } };
   return (
     <>
-      <h4>Immediate actions</h4>
-      <ul className="steps-short">{(allSteps ? steps : steps.slice(0, FIRST)).map((s) => <li key={s.step}><Clip text={s.action} max={70} tool={s.tool} /></li>)}</ul>
-      {steps.length > FIRST && <a className="clip-more steps-toggle" role="button" tabIndex={0} aria-expanded={allSteps}
-        onClick={() => setAllSteps(!allSteps)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setAllSteps(!allSteps); } }}>
-        {allSteps ? "Show fewer steps" : `Show ${steps.length - FIRST} more steps`}</a>}
-      {lc.cause && (
-        <div className="likely">
-          <div className="lbl">{lc.label || "Likely cause"}</div>
-          <div className="cause">{lc.cause}</div>
-          {lc.how_to_verify && <div><b>How to confirm:</b> <Clip text={lc.how_to_verify} max={110} /></div>}
-          {r.alternative_causes?.length > 0 && <div><b>Other possible causes:</b>
-            <ul>{r.alternative_causes.map((a) => <li key={a.kb_cause_id}><Clip text={a.cause} max={80} /></li>)}</ul></div>}
+      {(r.what_happened || r.chart_explanation) && (
+        <div className="about">
+          {r.what_happened && <p><b>What happened.</b> {sentence(r.what_happened)}</p>}
+          {r.chart_explanation && <p><b>In the picture.</b> {sentence(r.chart_explanation)}</p>}
         </div>
       )}
-      <h4>Preventive maintenance</h4>
-      {(r.preventive_maintenance || []).length ? <>
-        <ul>{r.preventive_maintenance.map((p, i) => <li key={i}><Clip text={p.task} max={85} />{p.frequency && !/unknown/i.test(p.frequency) ? ` (${p.frequency})` : ""}</li>)}</ul>
-        {r.preventive_maintenance.some((p) => !p.frequency || /unknown/i.test(p.frequency)) && <p className="muted small">Frequencies are not set yet (maintenance engineer to set).</p>}</>
-        : <p className="muted">Not in the knowledge base for this use case.</p>}
-      <h4>Spare parts required</h4>
-      {parts == null ? <p className="muted">Loading...</p>
-        : parts.rows.length ? <ul>{parts.rows.map((p, i) => <li key={i}>{p.component}{p.item_code ? ` (${p.item_code})` : ""}</li>)}</ul>
-        : <p className="muted">{parts.available ? "No matching items in the Life Cycle Master for this machine." : "Life Cycle Master not loaded yet (run tools/export_masters.ps1)."}</p>}
+
+      <div className="sec-head">
+        <h4>What to do now</h4>
+        {steps.length > 0 && <span className="muted small">{steps.length} checks{total ? `, ${minutesText(total)} in all` : ""}</span>}
+      </div>
+      <ol className="plan">
+        {shown.map((s, i) => (
+          <li key={s.step ?? i}>
+            <span className="no">{i + 1}</span>
+            <div className="what">
+              <div className="ttl">{stepTitle(s.action)}</div>
+              {open && stepDetail(s.action) && <div className="det">{stepDetail(s.action)}</div>}
+              {(s.tool || s.time_minutes) && <div className="meta">{[s.time_minutes ? `${s.time_minutes} min` : "", s.tool].filter(Boolean).join(" · ")}</div>}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {steps.length > FIRST || steps.some((s) => stepDetail(s.action)) ? (
+        <button className="plan-toggle" onClick={toggle} onKeyDown={toggle} aria-expanded={open}>
+          {open ? "Show the short list" : steps.length > FIRST ? `See all ${steps.length} checks with instructions` : "Show instructions"}
+        </button>
+      ) : null}
+
+      {lc.cause && (
+        <div className="likely">
+          <div className="lbl">Most likely cause <span className="unv">not confirmed yet</span></div>
+          <div className="cause">{cause.head}</div>
+          {cause.why && <div className="why">{cause.why}</div>}
+          {lc.how_to_verify && <div className="kv"><span>Confirm by</span>{lc.how_to_verify}</div>}
+          {lc.how_to_fix && <div className="kv"><span>If confirmed</span>{lc.how_to_fix}</div>}
+          {r.alternative_causes?.length > 0 && (
+            <div className="kv"><span>Also possible</span>{r.alternative_causes.map((a) => splitCause(a.cause).head).join("; ")}</div>
+          )}
+        </div>
+      )}
+
       {r.urgency_reasons?.length > 0 && <><h4>Why this urgency</h4><ul>{r.urgency_reasons.map((x, i) => <li key={i}>{x}</li>)}</ul></>}
-      {full && (r.safety_reminders || []).length > 0 && <><h4>Safety</h4><ul>{r.safety_reminders.map((s, i) => <li key={i}>{s}</li>)}</ul></>}
-      <p className="muted small">Source: {r.kb_source} · case {card.case_id} · {card.created_utc}
-        &nbsp;<a onClick={() => onDiagnose(true)} className="link">Re-run diagnosis</a></p>
+
+      <h4>Preventive maintenance</h4>
+      {pm.length ? <>
+        <ul>{pm.map((p, i) => <li key={i}>{p.task}{p.frequency && !/unknown/i.test(p.frequency) ? ` (${p.frequency})` : ""}</li>)}</ul>
+        {noFreq && <p className="muted small">How often: to be set by the maintenance engineer.</p>}</>
+        : <p className="muted">No preventive tasks recorded for this alarm yet.</p>}
+
+      <h4>Spare parts</h4>
+      {parts == null ? <p className="muted">Loading…</p>
+        : parts.rows.length ? <ul>{parts.rows.map((p, i) => <li key={i}>{p.component}{p.item_code ? ` (${p.item_code})` : ""}</li>)}</ul>
+        : <p className="muted">No spare parts are linked to this machine yet.</p>}
+
+      {(r.safety_reminders || []).length > 0 && <><h4>Safety first</h4><ul>{r.safety_reminders.map((s, i) => <li key={i}>{s}</li>)}</ul></>}
+
+      <p className="muted small src-line">
+        {draft ? "Based on the draft knowledge base (not yet reviewed by an engineer)" : "Based on the reviewed knowledge base"}
+        {card.created_utc ? ` · diagnosed ${istText(card.created_utc)}` : ""}
+        {" · "}<a onClick={() => onDiagnose(true)} className="link">Run the diagnosis again</a>
+      </p>
     </>
   );
 }

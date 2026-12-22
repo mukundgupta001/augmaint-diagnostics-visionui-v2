@@ -337,3 +337,23 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 /* embedded chat bot: the host div must not take any page height */
 .aug.aug-chat-only { min-height: 0; }
 
+
+/* RCA card text, user review 2026-12-22: a planned checklist instead of per-line "more / less" */
+.about { background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; }
+.about p { margin: 0 0 4px; line-height: 1.45; } .about p:last-child { margin: 0; } .about b { color: var(--navy); font-weight: 700; }
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; } .sec-head h4 { margin-bottom: 6px; }
+ol.plan { list-style: none; margin: 0; padding: 0; }
+ol.plan li { display: flex; gap: 10px; padding: 7px 0; border-top: 1px solid #eef0f4; } ol.plan li:first-child { border-top: none; }
+ol.plan .no { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--navy); color: #fff; font-size: 11.5px; font-weight: 700;
+  display: grid; place-items: center; margin-top: 1px; }
+ol.plan .what { min-width: 0; } ol.plan .ttl { font-weight: 600; color: var(--ink); line-height: 1.35; }
+ol.plan .det { margin-top: 3px; color: var(--sub); line-height: 1.45; }
+ol.plan .meta { margin-top: 2px; color: #64748b; font-size: 11.5px; }
+.plan-toggle { margin: 4px 0 2px 32px; padding: 4px 10px; border: 1px solid #c7d2fe; border-radius: 6px; background: #fff; color: var(--navy);
+  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; } .plan-toggle:hover { background: #eef2ff; }
+.likely .lbl { display: flex; align-items: center; gap: 6px; text-transform: none; font-size: 11.5px; letter-spacing: 0; }
+.likely .unv { font-weight: 600; color: #b45309; background: #fef3c7; border-radius: 999px; padding: 1px 7px; font-size: 10.5px; }
+.likely .cause { font-size: 14px; } .likely .why { color: #166534; margin-bottom: 6px; line-height: 1.4; }
+.likely .kv { display: grid; grid-template-columns: 92px 1fr; gap: 8px; padding: 4px 0; border-top: 1px dashed #bbf7d0; line-height: 1.4; }
+.likely .kv span { font-weight: 700; color: #15803d; }
+.src-line { margin-top: 10px; }
