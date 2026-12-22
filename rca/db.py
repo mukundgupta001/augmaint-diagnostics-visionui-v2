@@ -197,13 +197,27 @@ def _db_secret() -> dict:
     Accepts the usual key names (host, port, username / user, password, dbname / database / db_name)."""
     if not _SECRET:
         import json
+        from urllib.parse import unquote, urlparse
 
         import boto3
-        raw = boto3.client("secretsmanager").get_secret_value(SecretId=os.environ["RDS_SECRET_NAME"])["SecretString"]
+        raw = boto3.client("secretsmanager").get_secret_value(SecretId=_secret_name())["SecretString"]
         d = json.loads(raw)
-        _SECRET.update(host=d.get("host") or d.get("hostname"), port=d.get("port"), username=d.get("username") or d.get("user"),
-                       password=d.get("password"), dbname=d.get("dbname") or d.get("database") or d.get("db_name"))
+        # The Augmaint secret maps (msil_<env>_augmaint_readonlydbsecretmap) hold one connection string per vendor:
+        #   {"msil": "postgresql://user:pass@host:5432/db"}. Plain RDS secrets hold host / username / password / dbname.
+        uri = d.get(os.getenv("RCA_DB_VENDOR", "msil")) if isinstance(d, dict) else None
+        if isinstance(uri, str) and "://" in uri:
+            u = urlparse(uri)
+            _SECRET.update(host=u.hostname, port=u.port, username=unquote(u.username or ""), password=unquote(u.password or ""),
+                           dbname=(u.path or "/").lstrip("/"))
+        else:
+            _SECRET.update(host=d.get("host") or d.get("hostname"), port=d.get("port"), username=d.get("username") or d.get("user"),
+                           password=d.get("password"), dbname=d.get("dbname") or d.get("database") or d.get("db_name"))
     return _SECRET
+
+
+def _secret_name() -> str:
+    """RDS_SECRET_NAME, else the read-only secret map every Augmaint Lambda already gets (AUGMAINT_DB_SECRET_MAP_READONLY)."""
+    return os.getenv("RDS_SECRET_NAME") or os.environ["AUGMAINT_DB_SECRET_MAP_READONLY"]
 
 
 class ReadOnlyDB:
@@ -290,7 +304,7 @@ class ReadOnlyDB:
         import psycopg2
         import psycopg2.extras
 
-        c = _db_secret() if os.getenv("RDS_SECRET_NAME") else {}
+        c = _db_secret() if (os.getenv("RDS_SECRET_NAME") or os.getenv("AUGMAINT_DB_SECRET_MAP_READONLY")) else {}
         conn = psycopg2.connect(host=c.get("host") or os.environ["RDS_HOST"], port=int(c.get("port") or os.getenv("RDS_PORT", "5432")),
                                 dbname=c.get("dbname") or os.environ["RDS_DB"], user=c.get("username") or os.environ["RDS_USER"],
                                 password=c.get("password") or os.environ["RDS_PASSWORD"], connect_timeout=15,
@@ -299,6 +313,6 @@ class ReadOnlyDB:
             conn.set_session(readonly=True, autocommit=True)
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute(sql)
-                return [{k: (None if v is None else str(v)) for k, v in r.items()} for r in cur.fetchall()]
+                return [{k: _as_text(v) for k, v in r.items()} for r in cur.fetchall()]
         finally:
             conn.close()
