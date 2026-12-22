@@ -41,7 +41,7 @@ export default function App({ embedded = false, shell = {} }) {
   useEffect(() => { getMe().then(setMe); }, []);
 
   return (
-    <div className="aug">
+    <div className={`aug ${embedded ? "embedded" : ""}`}>
       {!embedded && (
         <>
           <header className="topbar">

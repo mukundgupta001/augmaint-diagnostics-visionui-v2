@@ -67,6 +67,9 @@ export default function SelfAnalysis({ shop, onContext }) {
   const leftMax = Math.max(LEFT_MIN, bodyW - 12 - RCA_WIDE_MIN);
   const effPanelW = Math.min(panelW, panelMax), effLeftW = Math.min(leftW, leftMax);
   const stack = bodyW > 0 && bodyW < (wide ? LEFT_MIN + RCA_WIDE_MIN : TREND_MIN + RCA_MIN) + 12;   // too narrow: one column
+  // Size class from the real width of the screen area (not the browser window: embedded in Augmaint the area is narrower,
+  // and laptops at 125 / 150 % display scale have fewer CSS pixels). Compact spacing below 1300 px, smallest below 1000 px.
+  const sizeCls = !bodyW ? "" : bodyW < 1000 ? "w-m w-s" : bodyW < 1300 ? "w-m" : "";
 
   useEffect(() => { api.filters(shop.id).then((o) => setOpts((x) => ({ ...x, ...o }))).catch((e) => setErr(e.message)); }, [shop.id]);
   const lineMachines = useMemo(() => opts.machines.filter((m) => !f.line || m.line === f.line), [opts, f.line]);
@@ -174,7 +177,7 @@ export default function SelfAnalysis({ shop, onContext }) {
   );
 
   return (
-    <div className="sa">
+    <div className={`sa ${sizeCls}`}>
       {/* ── Filter bar (Figma) ── */}
       <div className="filters">
         <label className="fld">Time Range:
@@ -268,7 +271,7 @@ export default function SelfAnalysis({ shop, onContext }) {
               <div className="alarm-head">
                 <div className="alarm-sum" style={{ borderLeftColor: SEV_COLOR[card?.rca?.severity || "NOT DIAGNOSED"] }}>
                   <h3>{alarm.alarm_type}</h3>
-                  <p className={wide ? "clamp" : ""}>{card?.rca?.for_management_summary || alarm.description}</p>
+                  <p className="clamp" title={card?.rca?.for_management_summary || alarm.description}>{card?.rca?.for_management_summary || alarm.description}</p>
                 </div>
                 <div className="tile"><div className="big">{pad(alarm.alarm_count)}</div><div>Total Alarms</div></div>
               </div>

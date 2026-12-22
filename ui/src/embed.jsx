@@ -11,7 +11,8 @@ import css from "./styles.css?inline";
 // params: { apiBase, getToken, user, role, shopId, shopName, plant }
 // Everything renders inside a shadow root, so our styles never touch the shell and the shell's styles never touch ours.
 const cfg = (p) => configureApi({ baseUrl: p.apiBase || "", user: p.user, getToken: p.getToken, role: p.role || "" });
-const scoped = css.replace(/:root\s*\{/g, ":host, .aug {").replace(/(^|\n)body\s*\{/g, "$1.aug {").replace(/body\.resizing/g, ".aug.resizing");
+// :host all: initial = nothing of the Augmaint page (font size 7px on html, MUI line heights) leaks into the screen.
+const scoped = ":host { all: initial; display: block; }\n" + css.replace(/:root\s*\{/g, ":host, .aug {").replace(/(^|\n)body\s*\{/g, "$1.aug {").replace(/body\.resizing/g, ".aug.resizing");
 
 function shadowRoot(el) {
   const sr = el.shadowRoot || el.attachShadow({ mode: "open" });

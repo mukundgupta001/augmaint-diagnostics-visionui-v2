@@ -357,3 +357,27 @@ ol.plan .meta { margin-top: 2px; color: #64748b; font-size: 11.5px; }
 .likely .kv { display: grid; grid-template-columns: 92px 1fr; gap: 8px; padding: 4px 0; border-top: 1px dashed #bbf7d0; line-height: 1.4; }
 .likely .kv span { font-weight: 700; color: #15803d; }
 .src-line { margin-top: 10px; }
+
+/* Fit on every device (user review 2026-12-22: other laptop, same 100 % zoom, elements out of place).
+   The page reads its own width (ResizeObserver: .w-m / .w-s), so it does not depend on the browser window size or the
+   display scale; inherited fonts and line heights of the host page are reset. */
+.aug { font-family: Inter, "Segoe UI", system-ui, sans-serif; font-size: 13px; line-height: 1.4; color: var(--ink); -webkit-text-size-adjust: 100%; }
+.aug.embedded { min-height: 0; background: transparent; }
+.aug.embedded .sa { padding: 0 2px 12px; }
+.filters { flex-wrap: wrap; row-gap: 6px; } .filters .btn.run { margin-left: auto; }
+.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; line-height: 1.2; min-width: 0; }
+.tile .big { line-height: 1.05; }
+.alarm-head { grid-template-columns: minmax(0, 1fr) 110px; }
+.psel { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); }
+.psel > .btn { white-space: nowrap; }
+.psel.two { grid-template-columns: 1fr 1fr; }
+.sa.w-m { padding-left: 12px; padding-right: 12px; }
+.sa.w-m .filters { gap: 6px; padding: 6px; }
+.sa.w-m .fld { padding: 4px 8px; font-size: 12px; }
+.sa.w-m .fld.range input[type=date] { width: 104px; }
+.sa.w-m .tile { padding: 10px 4px; } .sa.w-m .tile .big { font-size: 24px; }
+.sa.w-m .toggles .btn, .sa.w-m .seg button { padding: 5px 9px; font-size: 12px; }
+.sa.w-s .alarm-head { grid-template-columns: 1fr 90px; }
+.sa.w-s .tiles { gap: 6px; } .sa.w-s .tile .big { font-size: 20px; }
+.sa.w-s .psel { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.sa.w-s .fld.range { flex-wrap: wrap; }
