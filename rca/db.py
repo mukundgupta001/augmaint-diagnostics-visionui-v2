@@ -71,6 +71,9 @@ def _literal(v) -> str:
     if isinstance(v, int):
         return str(int(v))
     if isinstance(v, float):
+        import math
+        if not math.isfinite(v):                     # inf / nan are not SQL literals
+            raise DBError("SQL parameter is not a finite number")
         return repr(float(v))
     if isinstance(v, datetime):
         return "'" + v.strftime("%Y-%m-%d %H:%M:%S") + "'"
@@ -101,7 +104,8 @@ def render(sql: str, params: dict) -> str:
         return _literal(params[k])
 
     out = _PARAM.sub(rep, sql)
-    # Defence in depth: the session is already read only; refuse anything that is not a read.
+    # Defence in depth only: the real protection is the read-only session (SET ... READ ONLY / readonly=True) and the fixed
+    # query files. Quoted values are blanked before the check, so a value that contains a keyword never blocks a query.
     body = re.sub(r"'(?:[^']|'')*'", "''", out)  # ignore words inside string literals
     if _FORBIDDEN.search(body):
         raise DBError("only read queries are allowed")

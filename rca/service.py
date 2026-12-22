@@ -335,7 +335,20 @@ def _graph():
         return _GRAPH["g"]
 
 
+JOBS_KEEP_S, JOBS_MAX = 6 * 3600, 500                   # in-memory job records: the shared copy is on S3 (shared_state)
+
+
+def _prune_jobs() -> None:
+    cut = time.time() - JOBS_KEEP_S
+    for k in [k for k, j in list(JOBS.items()) if j.get("created", 0) < cut and j.get("status") in ("done", "failed")]:
+        JOBS.pop(k, None)
+    if len(JOBS) >= JOBS_MAX:                          # room for the job about to be added
+        for k in sorted(JOBS, key=lambda k: JOBS[k].get("created", 0))[: len(JOBS) - JOBS_MAX + 1]:
+            JOBS.pop(k, None)
+
+
 def _new_job(kind: str, user: str, meta: dict) -> dict:
+    _prune_jobs()
     jid = uuid.uuid4().hex[:12]
     JOBS[jid] = {"id": jid, "kind": kind, "user": user, "status": "queued", "created": time.time(), "meta": meta,
                  "result": None, "error": None, "progress": ""}
